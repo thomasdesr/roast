@@ -36,6 +36,7 @@ func (r Region) MarshalJSON() ([]byte, error) {
 	if !r.IsValid() {
 		return nil, fmt.Errorf("invalid region: %q", string(r))
 	}
+
 	return json.Marshal(string(r))
 }
 
@@ -82,5 +83,6 @@ func (r Region) IsValid() bool {
 		Region_AP_NORTHEAST_3:
 		return true
 	}
+
 	return false
 }

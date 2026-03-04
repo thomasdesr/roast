@@ -23,8 +23,10 @@ func (c *Conn) HandshakeContext(ctx context.Context) error {
 		conn, peer, err := c.handshakeFunc(ctx, c.Conn)
 		if err != nil {
 			c.handshakeErr = err
+
 			return
 		}
+
 		c.Conn, c.Peer = conn, peer
 	})
 

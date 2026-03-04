@@ -3,8 +3,8 @@ package gcisigner_test
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/thomasdesr/roast/gcisigner"
@@ -20,7 +20,7 @@ func TestVerifyAWSRequestBad(t *testing.T) {
 		{},
 		{AmzAuthorization: ""},
 	} {
-		t.Run(fmt.Sprint(i), func(t *testing.T) {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			resp, err := v.Verify(context.Background(), &tc)
 			if err == nil {
 				t.Fatal("Expected error")
@@ -111,6 +111,7 @@ func TestVerifyBadSource(t *testing.T) {
 	if err == nil {
 		t.Fatal("Verification should've failed", err)
 	}
+
 	if resp != nil {
 		t.Fatalf("Expected nil response, got %v", resp)
 	}

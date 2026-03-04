@@ -12,10 +12,11 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"golang.org/x/sync/errgroup"
+
 	roast "github.com/thomasdesr/roast"
 	"github.com/thomasdesr/roast/internal/errorutil"
 	"github.com/thomasdesr/roast/internal/testutils"
-	"golang.org/x/sync/errgroup"
 )
 
 func TestRoundTripWithRealCredentials(t *testing.T) {
@@ -28,6 +29,7 @@ func TestRoundTripWithRealCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Logf("Using local ARN: %v", localARN)
 
 	rawListener, rawDialer := testutils.ListenerDialer(t)
@@ -37,6 +39,7 @@ func TestRoundTripWithRealCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	rd.Dialer = rawDialer
 
 	t.Log("Dialer:", rd)
@@ -69,6 +72,7 @@ func runRoundTrip(ctx context.Context, t *testing.T, listener net.Listener, dial
 
 	g.Go(func() error { // Server side
 		t.Log("Server Side: Waiting for connection")
+
 		c, err := listener.Accept()
 		if err != nil {
 			return errorutil.Wrap(err, "accept failed")
@@ -78,7 +82,8 @@ func runRoundTrip(ctx context.Context, t *testing.T, listener net.Listener, dial
 
 		// Server copies any data it receives back to the client
 		t.Log("Server side: copying data")
-		if _, err := io.Copy(c, c); err != nil && err != io.EOF {
+
+		if _, err := io.Copy(c, c); err != nil && !errors.Is(err, io.EOF) {
 			return errorutil.Wrap(err, "copy failed")
 		}
 
@@ -89,6 +94,7 @@ func runRoundTrip(ctx context.Context, t *testing.T, listener net.Listener, dial
 
 	g.Go(func() error { // Client side
 		t.Log("Client Side: Opening connection")
+
 		c, err := dialCtx(ctx, listener.Addr().Network(), listener.Addr().String())
 		if err != nil {
 			return errorutil.Wrap(err, "dial failed")
@@ -101,16 +107,21 @@ func runRoundTrip(ctx context.Context, t *testing.T, listener net.Listener, dial
 		// Write some data into the conn so it'll get echo'd back to us
 		g.Go(func() error {
 			t.Log("Client Side: Writing data")
+
 			if _, err := c.Write(messageToRoundTrip); err != nil {
 				return errorutil.Wrap(err, "write failed")
 			}
+
 			t.Log("Client Side: Writing complete")
+
 			return nil
 		})
 
 		// Ensure the data is comes back
 		t.Log("Client Side: Reading data")
+
 		hello := make([]byte, 1024)
+
 		n, err := io.ReadAtLeast(c, hello, len(messageToRoundTrip))
 		if err != nil {
 			return errorutil.Wrap(err, "read failed")
@@ -125,6 +136,7 @@ func runRoundTrip(ctx context.Context, t *testing.T, listener net.Listener, dial
 
 		// Note this close is pretty load bearing, the server isn't ever gonna give up as long as the client is connected
 		t.Log("Client Side: Read complete, closing client side of connection to trigger server side close")
+
 		if err := c.Close(); err != nil {
 			t.Logf("Failed to close client side connection: %v", err)
 		}

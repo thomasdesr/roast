@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+
 	"github.com/thomasdesr/roast/gcisigner"
 	"github.com/thomasdesr/roast/gcisigner/source_verifiers"
 	"github.com/thomasdesr/roast/gcisigner/source_verifiers/sources"
@@ -26,6 +27,7 @@ func TestLiveRoundTrip(t *testing.T) {
 	}
 
 	payload := []byte("Hello World!")
+
 	signedMessage, err := signer.Sign(context.Background(), payload)
 	if err != nil {
 		t.Fatal(err)
@@ -54,5 +56,6 @@ func debugPrintSignedMessage(t testing.TB, signedMessage *gcisigner.SignedMessag
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Logf("Signed message: %s", body)
 }

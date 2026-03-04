@@ -35,12 +35,22 @@ repos:
 
   # Markdown linting
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.18.1
+    rev: v0.21.0
     hooks:
     - id: markdownlint-cli2
 
   # Typo checking
   - repo: https://github.com/crate-ci/typos
-    rev: v1.35.5
+    rev: v1.43.5
     hooks:
       - id: typos
+
+  - repo: https://github.com/golangci/golangci-lint
+    rev: v2.10.1
+    hooks:
+      - id: golangci-lint
+        args: [--fix]
+        stages: [pre-commit]
+      - id: golangci-lint-full
+        args: [--fix]
+        stages: [pre-push, manual]

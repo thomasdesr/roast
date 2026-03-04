@@ -4,13 +4,14 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+
 	"github.com/thomasdesr/roast/gcisigner"
 	"github.com/thomasdesr/roast/internal/errorutil"
 )
 
 type Option[T any] func(opt *T) error
 
-// WithAWSConfig sets the AWS config to be used for signing requests
+// WithAWSConfig sets the AWS config to be used for signing requests.
 func WithAWSConfig[T Dialer | Listener](config *aws.Config) Option[T] {
 	return func(opt *T) error {
 		signer, err := gcisigner.NewSigner(config.Region, config.Credentials)
@@ -27,6 +28,7 @@ func WithAWSConfig[T Dialer | Listener](config *aws.Config) Option[T] {
 		default:
 			panic("unsupported type, generics have failed somehow?")
 		}
+
 		return nil
 	}
 }
@@ -49,6 +51,7 @@ func WithHandshakeTimeout[T Dialer | Listener](timeout time.Duration) Option[T] 
 		default:
 			panic("unsupported type, generics have failed somehow?")
 		}
+
 		return nil
 	}
 }

@@ -1,19 +1,19 @@
 package sources
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+
 	"github.com/thomasdesr/roast/internal/errorutil"
 )
 
-// AssumedRole represents an STS assumed role ARN
+// AssumedRole represents an STS assumed role ARN.
 type AssumedRole struct {
 	arn arn.ARN
 }
 
-// assumedRoleFromARN parses an ARN string into an AssumedRole
+// assumedRoleFromARN parses an ARN string into an AssumedRole.
 func assumedRoleFromARN(a arn.ARN) (AssumedRole, error) {
 	// Check service
 	if a.Service != "sts" {
@@ -54,25 +54,27 @@ func (a AssumedRole) ARN() arn.ARN {
 	return a.arn
 }
 
-// RoleName returns the name of the assumed role without the path
+// RoleName returns the name of the assumed role without the path.
 func (a AssumedRole) RoleName() string {
 	parts := strings.Split(a.arn.Resource, "/")
 	if len(parts) < 3 {
 		return ""
 	}
+
 	return parts[1]
 }
 
-// SessionName returns the session name of the assumed role
+// SessionName returns the session name of the assumed role.
 func (a AssumedRole) SessionName() string {
 	parts := strings.Split(a.arn.Resource, "/")
 	if len(parts) < 3 {
 		return ""
 	}
+
 	return parts[2]
 }
 
-// SessionIssuer returns the IAM role that minted the assumed role
+// SessionIssuer returns the IAM role that minted the assumed role.
 func (a AssumedRole) SessionIssuer() (Role, error) {
 	roleName := a.RoleName()
 	if roleName == "" {
@@ -84,7 +86,7 @@ func (a AssumedRole) SessionIssuer() (Role, error) {
 		Service:   "iam",
 		Region:    a.arn.Region,
 		AccountID: a.arn.AccountID,
-		Resource:  fmt.Sprintf("role/%s", roleName),
+		Resource:  "role/" + roleName,
 	}
 
 	// Validate the constructed role ARN

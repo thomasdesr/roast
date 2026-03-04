@@ -29,6 +29,7 @@ func TestMaskRoundTrip(t *testing.T) {
 	if _, err := rand.Read(mask); err != nil {
 		panic("failed to read random bytes")
 	}
+
 	payload := []byte("hello world")
 	out := Mask(mask, payload)
 

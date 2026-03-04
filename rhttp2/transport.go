@@ -6,9 +6,10 @@ import (
 	"net"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	"golang.org/x/net/http2"
+
 	"github.com/thomasdesr/roast"
 	"github.com/thomasdesr/roast/internal/errorutil"
-	"golang.org/x/net/http2"
 )
 
 func Transport(allowedRoles []arn.ARN) (*http2.Transport, error) {

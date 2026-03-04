@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/credentials"
+
 	"github.com/thomasdesr/roast/gcisigner"
 	"github.com/thomasdesr/roast/gcisigner/awsapi"
 	"github.com/thomasdesr/roast/gcisigner/source_verifiers"
@@ -32,6 +33,7 @@ func TestSignVerifyRoundtrip(t *testing.T) {
 	}
 
 	payload := []byte("Hello World!")
+
 	signedMessage, err := signer.Sign(context.Background(), payload)
 	if err != nil {
 		t.Fatal(err)

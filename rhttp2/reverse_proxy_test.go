@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+
 	"github.com/thomasdesr/roast"
 )
 
@@ -29,8 +30,10 @@ func TestReverseProxyHasHeaders(t *testing.T) {
 
 	// Create a test server that will receive a forwarded request
 	receivedHeaders := make(chan http.Header, 1)
+
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		receivedHeaders <- r.Header
+
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer ts.Close()
@@ -51,6 +54,7 @@ func TestReverseProxyHasHeaders(t *testing.T) {
 	if got := headers.Get(roastHTTPPeerRoleARNHeader); got != roleARN.String() {
 		t.Errorf("expected role ARN header %q, got %q", roleARN.String(), got)
 	}
+
 	if got := headers.Get(roastHTTPPeerAWSAccountIDHeader); got != roleARN.AccountID {
 		t.Errorf("expected account ID header %q, got %q", roleARN.AccountID, got)
 	}
@@ -60,9 +64,11 @@ func TestReverseProxyHasHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to parse peer metadata: %v", err)
 	}
+
 	if peerMetadata.Role != roleARN {
 		t.Errorf("expected role %v, got %v", roleARN, peerMetadata.Role)
 	}
+
 	if peerMetadata.AccountID != roleARN.AccountID {
 		t.Errorf("expected account ID %q, got %q", roleARN.AccountID, peerMetadata.AccountID)
 	}

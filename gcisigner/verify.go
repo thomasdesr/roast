@@ -86,7 +86,7 @@ func (v *unconstrainedSigV4Verifier) VerifyPayload(ctx context.Context, msg *Unv
 	defer resp.Body.Close()
 
 	// This should fail if the signature doesn't match
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		return nil, nil, fmt.Errorf("failed to verify request: %s", resp.Status)
 	}
 
@@ -111,7 +111,7 @@ func canonicalRequestFrom(ctx context.Context, msg *UnverifiedMessage) (*http.Re
 
 	req, err := http.NewRequestWithContext(
 		ctx,
-		"POST",
+		http.MethodPost,
 		uri.String(),
 		bytes.NewBuffer(unmaskedPayload),
 	)

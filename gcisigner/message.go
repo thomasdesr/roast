@@ -15,7 +15,7 @@ type SignedMessage struct {
 }
 
 // Same as a SignedMessage, but since we're on the read side, we want to make it
-// clear to readers we don't trust its contents yet
+// clear to readers we don't trust its contents yet.
 type UnverifiedMessage SignedMessage
 
 type VerifiedMessage struct {

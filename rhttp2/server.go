@@ -6,8 +6,9 @@ import (
 	"net/http"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
-	"github.com/thomasdesr/roast"
 	"golang.org/x/net/http2"
+
+	"github.com/thomasdesr/roast"
 )
 
 type Server struct {
@@ -23,6 +24,7 @@ func (s *Server) Serve(l net.Listener) error {
 	}
 
 	h2srv := &http2.Server{}
+
 	for {
 		conn, err := rl.Accept()
 		if err != nil {

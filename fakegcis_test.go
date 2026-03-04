@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	"golang.org/x/crypto/blake2b"
+
 	roast "github.com/thomasdesr/roast"
 	"github.com/thomasdesr/roast/gcisigner"
 	"github.com/thomasdesr/roast/gcisigner/awsapi"
 	"github.com/thomasdesr/roast/internal/testutils"
-	"golang.org/x/crypto/blake2b"
 )
 
 func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) {
@@ -61,6 +62,7 @@ func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) 
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	tlsListener.Signer, tlsListener.Verifier = serverGCIS, serverGCIS
 
 	// Create our client
@@ -75,6 +77,7 @@ func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) 
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	tlsDialer.Signer, tlsDialer.Verifier = clientGCIS, clientGCIS
 	tlsDialer.Dialer = dialCtx
 

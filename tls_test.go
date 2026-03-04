@@ -8,9 +8,10 @@ import (
 	"slices"
 	"testing"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/thomasdesr/roast/internal/errorutil"
 	"github.com/thomasdesr/roast/internal/testutils"
-	"golang.org/x/sync/errgroup"
 )
 
 func TestEnsureNoClearTextOnTheWire(t *testing.T) {
@@ -37,6 +38,7 @@ func TestEnsureNoClearTextOnTheWire(t *testing.T) {
 	})
 
 	const CLEARTEXT = "Hello World! I am some unencrypted data, I shouldn't show up."
+
 	g.Go(func() error {
 		tlsConn, _, err := rd.UpgradeClientConn(context.Background(), left)
 		if err != nil {

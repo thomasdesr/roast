@@ -1,5 +1,4 @@
 //go:build !runaws
-// +build !runaws
 
 package testutils
 
@@ -12,5 +11,6 @@ import (
 func AWSConfigIfHasCredentials(tb testing.TB) aws.Config {
 	tb.Helper()
 	tb.Skip("skipping aws tests - use -tags=runaws to enable")
+
 	return aws.Config{}
 }

@@ -37,6 +37,7 @@ func maybeGetRoastConn(conn net.Conn) *Conn {
 		return c
 	case *tls.Conn:
 		rConn, _ := c.NetConn().(*Conn)
+
 		return rConn
 	}
 

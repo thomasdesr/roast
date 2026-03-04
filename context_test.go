@@ -2,18 +2,20 @@ package roast_test
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
-	roast "github.com/thomasdesr/roast"
 	"golang.org/x/sync/errgroup"
+
+	roast "github.com/thomasdesr/roast"
 )
 
 func must[T any](v T, err error) T {
 	if err != nil {
 		panic(err)
 	}
+
 	return v
 }
 
@@ -54,9 +56,10 @@ func TestContextOnPair(t *testing.T) {
 		}
 
 		ctx := roast.AttachPeerMetadataToContext(ctx, conn)
+
 		peer := roast.PeerMetadataFromContext(ctx)
 		if peer == nil {
-			return fmt.Errorf("expected peer metadata after Accept & Attach")
+			return errors.New("expected peer metadata after Accept & Attach")
 		}
 
 		return nil
@@ -70,6 +73,7 @@ func TestContextOnPair(t *testing.T) {
 		defer conn.Close()
 
 		ctx := roast.AttachPeerMetadataToContext(ctx, conn)
+
 		peer := roast.PeerMetadataFromContext(ctx)
 		if peer == nil {
 			t.Error("expected peer metadata after Dial & Attach")

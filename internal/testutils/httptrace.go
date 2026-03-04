@@ -11,23 +11,25 @@ import (
 	"time"
 )
 
-// WithHTTPTrace returns a new context with HTTP trace hooks that log to the test logger
+// WithHTTPTrace returns a new context with HTTP trace hooks that log to the test logger.
 func WithHTTPTrace(t *testing.T, ctx context.Context) context.Context {
 	t.Helper()
 
 	tid := func() string {
 		id := make([]byte, 4)
 		rand.Read(id)
+
 		return hex.EncodeToString(id)
 	}
 
 	ctid := tid()
 
 	var (
-		start    time.Time = time.Now()
-		previous time.Time = start
+		start    = time.Now()
+		previous = start
 	)
-	logger := func(format string, args ...interface{}) {
+
+	logger := func(format string, args ...any) {
 		t.Helper()
 
 		now := time.Now()

@@ -7,7 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
-	"fmt"
+	"errors"
 	"math/big"
 	"net"
 	"time"
@@ -46,7 +46,7 @@ func makeLocalCA() (*caBundle, error) {
 
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDERBytes})
 	if certPEM == nil {
-		return nil, fmt.Errorf("encode cert pem")
+		return nil, errors.New("encode cert pem")
 	}
 
 	return &caBundle{
@@ -59,6 +59,7 @@ func makeLocalCA() (*caBundle, error) {
 
 func baseX509Cert() *x509.Certificate {
 	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
+
 	serialNumber, err := rand.Int(rand.Reader, serialNumberLimit)
 	if err != nil {
 		panic(err)
@@ -86,7 +87,7 @@ func makeServerConfig(localCA caBundle, ch clientHello) (*tls.Config, error) {
 
 	caCertPool := x509.NewCertPool()
 	if !caCertPool.AppendCertsFromPEM(ch.ClientCA) {
-		return nil, fmt.Errorf("append client CA")
+		return nil, errors.New("append client CA")
 	}
 
 	serverConfig := &tls.Config{
@@ -154,7 +155,7 @@ func makeClientConfig(localCA caBundle, hostname string, sh serverHello) (*tls.C
 
 	caCertPool := x509.NewCertPool()
 	if !caCertPool.AppendCertsFromPEM(sh.ServerCA) {
-		return nil, fmt.Errorf("append server CA")
+		return nil, errors.New("append server CA")
 	}
 
 	clientConfig := &tls.Config{

@@ -20,7 +20,7 @@ type Conn struct {
 
 func (c *Conn) checkAndBumpIdleTimeout() {
 	if c.idleTimeout > 0 {
-		c.Conn.SetDeadline(time.Now().Add(c.idleTimeout))
+		c.SetDeadline(time.Now().Add(c.idleTimeout))
 	}
 }
 
@@ -105,6 +105,7 @@ func ConnPipe(t testing.TB) (net.Conn, net.Conn) {
 
 	leftC := make(chan net.Conn)
 	rightC := make(chan net.Conn)
+
 	go func() {
 		j, err := listener.Accept()
 		if err != nil {

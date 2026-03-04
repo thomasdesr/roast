@@ -4,15 +4,16 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+
 	"github.com/thomasdesr/roast/internal/errorutil"
 )
 
-// Role represents an IAM role ARN
+// Role represents an IAM role ARN.
 type Role struct {
 	arn arn.ARN
 }
 
-// roleFromARN parses an ARN string into a Role
+// roleFromARN parses an ARN string into a Role.
 func roleFromARN(a arn.ARN) (Role, error) {
 	// Check service and resource prefix
 	if a.Service != "iam" {
@@ -40,11 +41,12 @@ func (r Role) ARN() arn.ARN {
 	return r.arn
 }
 
-// RoleName returns the name of the role without the path
+// RoleName returns the name of the role without the path.
 func (r Role) RoleName() string {
 	parts := strings.Split(r.arn.Resource, "/")
 	if len(parts) < 2 {
 		return ""
 	}
+
 	return parts[len(parts)-1]
 }

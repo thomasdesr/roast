@@ -2,6 +2,7 @@ package roast
 
 import (
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+
 	"github.com/thomasdesr/roast/gcisigner/source_verifiers/sources"
 	"github.com/thomasdesr/roast/internal/errorutil"
 )

@@ -25,7 +25,7 @@ func Mask(mask []byte, data []byte) []byte {
 	return secretbox.Seal(nonce[:], data, &nonce, (*[32]byte)(mask))
 }
 
-// Unmask unmasks data masked with naclMask
+// Unmask unmasks data masked with naclMask.
 func Unmask(mask []byte, data []byte) ([]byte, error) {
 	if len(mask) != 32 {
 		return nil, errors.New("invalid mask")
@@ -38,5 +38,6 @@ func Unmask(mask []byte, data []byte) ([]byte, error) {
 	if !ok {
 		return nil, errors.New("failed to unmask")
 	}
+
 	return resp, nil
 }

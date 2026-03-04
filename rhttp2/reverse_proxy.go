@@ -2,12 +2,13 @@ package rhttp2
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+
 	"github.com/thomasdesr/roast"
 	"github.com/thomasdesr/roast/internal/errorutil"
 )
@@ -93,7 +94,7 @@ func ParsePeerMetadataFromRequest(r *http.Request) (roast.PeerMetadata, error) {
 
 	peerMetadataJSON := r.Header.Get(roastHTTPPeerMetadataIdentityHeader)
 	if peerMetadataJSON == "" {
-		return roast.PeerMetadata{}, fmt.Errorf("missing peer metadata header")
+		return roast.PeerMetadata{}, errors.New("missing peer metadata header")
 	}
 
 	if err := json.Unmarshal([]byte(peerMetadataJSON), &peerMetadata); err != nil {

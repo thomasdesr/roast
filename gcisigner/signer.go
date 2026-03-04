@@ -13,6 +13,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+
 	"github.com/thomasdesr/roast/gcisigner/awsapi"
 	"github.com/thomasdesr/roast/gcisigner/internal/masker"
 	"github.com/thomasdesr/roast/internal/errorutil"
@@ -61,7 +62,7 @@ func (s *SigV4Signer) Sign(ctx context.Context, payload []byte) (*SignedMessage,
 
 	// Construct the GetCallerIdentity request we need to sign
 	req, err := http.NewRequest(
-		"POST",
+		http.MethodPost,
 		strings.Replace(awsapi.RegionalGetCallerIdentityURLTemplate, "{region}", s.region.String(), 1),
 		bytes.NewBuffer(payload),
 	)
@@ -74,6 +75,7 @@ func (s *SigV4Signer) Sign(ctx context.Context, payload []byte) (*SignedMessage,
 
 	// AWS Sigv4 Sign the request
 	signedReq := req.Clone(ctx)
+
 	err = s.sigV4Signer.SignHTTP(ctx,
 		creds,
 		signedReq,

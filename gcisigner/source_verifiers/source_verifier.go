@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+
 	"github.com/thomasdesr/roast/gcisigner/awsapi"
 	"github.com/thomasdesr/roast/gcisigner/source_verifiers/sources"
 	"github.com/thomasdesr/roast/internal/errorutil"
@@ -26,7 +27,7 @@ func (v VerifyFunc) Verify(gcir *awsapi.GetCallerIdentityResult) (bool, error) {
 
 // MatchesIAMRoles is a SourceVerifier that checks if the caller's ARN is in
 // the list of allowed peer roles. The passed in set of Roles should be aws IAM
-// role ARNs
+// role ARNs.
 func MatchesAny(allowedRoles []sources.Role) Verifier {
 	return VerifyFunc(func(gcir *awsapi.GetCallerIdentityResult) (bool, error) {
 		// Parse the caller's ARN string into an arn.ARN
