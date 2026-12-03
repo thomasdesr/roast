@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	roast "github.com/thomasdesr/roast"
+	"github.com/thomasdesr/roast/internal/errorutil"
 )
 
 func must[T any](v T, err error) T {
@@ -52,7 +53,7 @@ func TestContextOnPair(t *testing.T) {
 
 		// Ensure the handshake has completed (server handshake is async before a read/write)
 		if err := conn.(*roast.Conn).HandshakeContext(ctx); err != nil {
-			t.Error(err)
+			return errorutil.Wrap(err, "server handshake failed")
 		}
 
 		ctx := roast.AttachPeerMetadataToContext(ctx, conn)
@@ -68,7 +69,7 @@ func TestContextOnPair(t *testing.T) {
 	g.Go(func() error {
 		conn, err := d.DialContext(ctx, l.Addr().Network(), l.Addr().String())
 		if err != nil {
-			t.Error(err)
+			return errorutil.Wrap(err, "dial failed")
 		}
 		defer conn.Close()
 
