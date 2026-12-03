@@ -28,6 +28,22 @@ security considerations and limitations, see [SECURITY.md](../SECURITY.md).
 5. TLS channel is established for application data and the `net.Conn` is
    returned for the caller to use
 
+## Algorithms
+
+Roast's TLS connection follows what Go's crypto libraries recommend:
+
+- TLS 1.3 only.
+- Key exchange: `X25519MLKEM768` only. A peer that offers only classical key
+  exchange fails the handshake.
+- Certificates: ML-DSA-44 for the ephemeral CA and leaf.
+
+Roast requires Go 1.27 or later.
+
+Migration: Roast still accepts a peer's P-256 certificates for now, so a peer
+running an earlier Roast release can connect if it is built with Go 1.27 and
+supports the hybrid key exchange. This is temporary. A later release may stop
+accepting P-256 certificates.
+
 ## SigV4 + GetCallerIdentity == `Sign(🥳)`
 
 AWS's primary authentication mechanism (SigV4) is one of the most robust pieces

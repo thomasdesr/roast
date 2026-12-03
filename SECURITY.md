@@ -26,6 +26,8 @@ technical protocol details, see [docs/protocol.md](./docs/protocol.md).
 **2. TLS:**
 
 - Normal Go `crypto/tls` mTLS using the exchanged information from the handshake
+- TLS 1.3 with `X25519MLKEM768` key exchange and ML-DSA-44 certificates. See
+  [Algorithms](./docs/protocol.md#algorithms).
 
 ## Security Considerations
 
@@ -46,8 +48,8 @@ technical protocol details, see [docs/protocol.md](./docs/protocol.md).
   software engineers. The bar for using Roast correctly must be "knowing who I'm
   supposed to be talking to". There cannot be multiple choices, or requiring
   detailed knowledge of how to configure TLS.
-- **Modern TLS**: After the Roast Handshake, all communications use the latest
-  available TLS (1.3 as of writing)
+- **Modern TLS**: After the Roast Handshake, all communications use TLS 1.3
+  with post-quantum key exchange and certificates.
 
 ## Known Security Pitfalls
 
