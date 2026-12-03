@@ -1,8 +1,7 @@
 package roast
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -22,14 +21,14 @@ import (
 var keyExchangeGroups = []tls.CurveID{tls.X25519MLKEM768}
 
 type caBundle struct {
-	priv *ecdsa.PrivateKey
+	priv *mldsa.PrivateKey
 	cert *x509.Certificate
 
 	certPEM []byte
 }
 
 func makeLocalCA() (*caBundle, error) {
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	priv, err := generateKey()
 	if err != nil {
 		return nil, errorutil.Wrap(err, "generate keys")
 	}
@@ -40,7 +39,7 @@ func makeLocalCA() (*caBundle, error) {
 	template.BasicConstraintsValid = true
 
 	// Self-sign ourselves
-	certDERBytes, err := x509.CreateCertificate(rand.Reader, template, template, &priv.PublicKey, priv)
+	certDERBytes, err := x509.CreateCertificate(rand.Reader, template, template, priv.Public(), priv)
 	if err != nil {
 		return nil, errorutil.Wrap(err, "create certificate")
 	}
@@ -61,6 +60,17 @@ func makeLocalCA() (*caBundle, error) {
 
 		certPEM: certPEM,
 	}, nil
+}
+
+// generateKey makes the ML-DSA key for a CA or leaf certificate. ML-DSA-44 is
+// the parameter set Go's crypto/mldsa recommends for most applications.
+func generateKey() (*mldsa.PrivateKey, error) {
+	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	if err != nil {
+		return nil, errorutil.Wrap(err, "generate ML-DSA-44 key")
+	}
+
+	return key, nil
 }
 
 func baseX509Cert() *x509.Certificate {
@@ -110,7 +120,7 @@ func makeServerConfig(localCA caBundle, ch clientHello) (*tls.Config, error) {
 
 func generateServerCert(localCA caBundle, serverHostnames []string) (*tls.Certificate, error) {
 	serverCertTemplate := baseX509Cert()
-	serverCertTemplate.KeyUsage = x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature
+	serverCertTemplate.KeyUsage = x509.KeyUsageDigitalSignature
 	serverCertTemplate.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 
 	// Set the appropriate DNS names and IP addresses on the template
@@ -122,7 +132,7 @@ func generateServerCert(localCA caBundle, serverHostnames []string) (*tls.Certif
 		}
 	}
 
-	serverPriv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	serverPriv, err := generateKey()
 	if err != nil {
 		return nil, errorutil.Wrap(err, "generate server keys")
 	}
@@ -131,7 +141,7 @@ func generateServerCert(localCA caBundle, serverHostnames []string) (*tls.Certif
 		rand.Reader,
 		serverCertTemplate,
 		localCA.cert,
-		&serverPriv.PublicKey,
+		serverPriv.Public(),
 		localCA.priv,
 	)
 	if err != nil {
@@ -181,11 +191,11 @@ func makeClientConfig(localCA caBundle, hostname string, sh serverHello) (*tls.C
 
 func generateClientCert(localCA caBundle) (*tls.Certificate, error) {
 	clientCertTemplate := baseX509Cert()
-	clientCertTemplate.KeyUsage = x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature
+	clientCertTemplate.KeyUsage = x509.KeyUsageDigitalSignature
 	clientCertTemplate.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 
 	// TODO: Figure out if we should use some sort of local name for the client cert
-	clientPriv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	clientPriv, err := generateKey()
 	if err != nil {
 		return nil, errorutil.Wrap(err, "generate client keys")
 	}
@@ -194,7 +204,7 @@ func generateClientCert(localCA caBundle) (*tls.Certificate, error) {
 		rand.Reader,
 		clientCertTemplate,
 		localCA.cert,
-		&clientPriv.PublicKey,
+		clientPriv.Public(),
 		localCA.priv,
 	)
 	if err != nil {
