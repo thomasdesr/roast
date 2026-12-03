@@ -13,6 +13,12 @@ import (
 	"github.com/thomasdesr/roast/gcisigner/source_verifiers"
 )
 
+// The caller identity the fake STS servers in this package's tests return.
+const (
+	testCallerARN    = "arn:aws:sts::1234567890:assumed-role/RoleName/roleSession"
+	testCallerUserID = "AROAEXAMPLE"
+)
+
 func TestVerifyAWSRequestBad(t *testing.T) {
 	v := &gcisigner.SigV4Verifier{}
 
@@ -37,8 +43,8 @@ func TestVerify(t *testing.T) {
 	srv := httptest.NewTLSServer(&gciServer{tb: t, responses: []awsapi.GetCallerIdentityResponse{
 		{
 			GetCallerIdentityResult: awsapi.GetCallerIdentityResult{
-				Arn:     "arn:aws:sts::1234567890:assumed-role/RoleName/roleSession",
-				UserId:  "AROAEXAMPLE",
+				Arn:     testCallerARN,
+				UserId:  testCallerUserID,
 				Account: "1234567890",
 			},
 		},
@@ -81,8 +87,8 @@ func TestVerifyBadSource(t *testing.T) {
 	srv := httptest.NewTLSServer(&gciServer{tb: t, responses: []awsapi.GetCallerIdentityResponse{
 		{
 			GetCallerIdentityResult: awsapi.GetCallerIdentityResult{
-				Arn:     "arn:aws:sts::1234567890:assumed-role/RoleName/roleSession",
-				UserId:  "AROAEXAMPLE",
+				Arn:     testCallerARN,
+				UserId:  testCallerUserID,
 				Account: "1234567890",
 			},
 		},
