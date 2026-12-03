@@ -19,8 +19,8 @@ func TestSignVerifyRoundtrip(t *testing.T) {
 	srv := httptest.NewTLSServer(&gciServer{tb: t, responses: []awsapi.GetCallerIdentityResponse{
 		{
 			GetCallerIdentityResult: awsapi.GetCallerIdentityResult{
-				Arn:     "arn:aws:sts::1234567890:assumed-role/RoleName/roleSession",
-				UserId:  "AROAEXAMPLE",
+				Arn:     testCallerARN,
+				UserId:  testCallerUserID,
 				Account: "1234567890",
 			},
 		},

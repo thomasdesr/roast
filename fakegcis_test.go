@@ -17,29 +17,31 @@ import (
 )
 
 func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) {
+	const partition = "aws"
+
 	clientRole := arn.ARN{
-		Partition: "aws",
+		Partition: partition,
 		Service:   "iam",
 		Region:    "",
 		AccountID: "1234567890",
 		Resource:  "role/ClientRole",
 	}
 	clientAssumedRole := arn.ARN{
-		Partition: "aws",
+		Partition: partition,
 		Service:   "sts",
 		Region:    "",
 		AccountID: "1234567890",
 		Resource:  "assumed-role/ClientRole/ClientRoleSession",
 	}
 	serverRole := arn.ARN{
-		Partition: "aws",
+		Partition: partition,
 		Service:   "iam",
 		Region:    "",
 		AccountID: "1234567890",
 		Resource:  "role/ServerRole",
 	}
 	serverAssumedRole := arn.ARN{
-		Partition: "aws",
+		Partition: partition,
 		Service:   "sts",
 		Region:    "",
 		AccountID: "1234567890",

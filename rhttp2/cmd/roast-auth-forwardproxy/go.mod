@@ -1,8 +1,6 @@
 module github.com/thomasdesr/roast/rhttp2/cmd/roast-auth-forwardproxy
 
-go 1.23.0
-
-toolchain go1.23.4
+go 1.27.0
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.30.0

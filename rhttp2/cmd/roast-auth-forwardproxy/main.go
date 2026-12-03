@@ -41,7 +41,7 @@ func parseFlags() (*config, error) {
 	// Parse allowed roles
 	var roles []arn.ARN
 	if *allowedRoles != "" {
-		for _, roleStr := range strings.Split(*allowedRoles, ",") {
+		for roleStr := range strings.SplitSeq(*allowedRoles, ",") {
 			roleStr = strings.TrimSpace(roleStr)
 			role, err := arn.Parse(roleStr)
 			if err != nil {
