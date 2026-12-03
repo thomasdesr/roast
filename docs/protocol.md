@@ -30,56 +30,16 @@ security considerations and limitations, see [SECURITY.md](../SECURITY.md).
 
 ## Algorithms
 
-Roast's TLS connection uses post-quantum algorithms, following what Go's crypto
-libraries recommend:
+Roast's TLS connection follows what Go's crypto libraries recommend:
 
-- **TLS 1.3 only.**
-- **Key exchange: `X25519MLKEM768`**, the X25519 + ML-KEM-768 hybrid that
-  `crypto/tls` prefers by default. Roast offers and accepts no other group, so
-  a peer that can only do classical elliptic-curve key exchange fails the
-  handshake rather than negotiating down.
-- **Certificates: ML-DSA-44** (FIPS 204) keys and signatures for the ephemeral
-  CA and leaf certificates. This is the parameter set the `crypto/mldsa`
-  documentation recommends for most applications. Leaf certificates carry only
-  the `DigitalSignature` key usage. Roast does not yet require ML-DSA-44 from
-  its peer: a peer that presents classical (ECDSA) certificates is still
-  accepted. Rejecting such peers is planned for a following release.
+- TLS 1.3 only.
+- Key exchange: `X25519MLKEM768` only. A peer that offers only classical key
+  exchange fails the handshake.
+- Certificates: ML-DSA-44 for the ephemeral CA and leaf. A peer's P-256
+  certificates are still accepted.
 
-These require **Go 1.27 or later**, the first release with `crypto/mldsa` and
-ML-DSA support in `crypto/x509` and `crypto/tls`. A program built with
-`GOFIPS140=v1.0.0` cannot generate ML-DSA keys, so every Roast handshake it
-attempts fails with an error saying ML-DSA is unavailable in that FIPS module.
-
-**Size of the hello.** An ML-DSA-44 CA certificate is about 5.4 KB of PEM
-(P-256 was about 0.5 KB). The hello carries it base64-encoded in JSON, so the
-signed `GetCallerIdentity` body each side sends, and its peer replays to STS, is
-about 7.2 KB.
-
-**Earlier versions.** Earlier Roast releases present P-256 ECDSA certificates.
-Whether one connects to this release depends on how its program was built:
-
-- With a go line (the Go version in `go.mod`) below 1.24, it does not offer
-  `X25519MLKEM768` and fails this release's key exchange.
-- With Go 1.24 to 1.26 and a go line of 1.24 or later, it negotiates
-  `X25519MLKEM768`, then the handshake fails on the certificates, because
-  those Go versions do not support ML-DSA signatures.
-- With Go 1.27 and a go line of 1.24 or later, it negotiates `X25519MLKEM768`
-  and connects with its P-256 certificates, which this release still accepts.
-  The Roast release that first requires Go 1.27 always falls in this case, so
-  it always connects to this one.
-
-Upgrade both ends of a connection; the following release will refuse peers
-that present P-256 certificates.
-
-**The STS call is the caller's to secure.** Verifying a hello makes an HTTPS
-request to AWS STS. That request goes through the `http.RoundTripper` passed
-to `gcisigner.NewVerifier` (`http.DefaultTransport` when it is nil, which is
-what `NewDialer` and `NewListener` use). Roast does not pin the key exchange or
-certificate algorithms of that connection. Go's default transport offers
-`X25519MLKEM768` first, but the certificates STS serves, and whether it agrees to
-a post-quantum key exchange, are up to AWS. If you need guarantees there,
-set the `Dialer.Verifier` or `Listener.Verifier` field to a
-`gcisigner.NewVerifier` built with a transport configured for them.
+Roast requires Go 1.27 or later. An earlier Roast release connects to this one
+only when it is built with Go 1.27 and a `go` directive of 1.24 or later.
 
 ## SigV4 + GetCallerIdentity == `Sign(🥳)`
 

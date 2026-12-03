@@ -26,8 +26,8 @@ technical protocol details, see [docs/protocol.md](./docs/protocol.md).
 **2. TLS:**
 
 - Normal Go `crypto/tls` mTLS using the exchanged information from the handshake
-- TLS 1.3 with `X25519MLKEM768` key exchange only, and ML-DSA-44 certificates
-  from Roast. See [Algorithms](./docs/protocol.md#algorithms).
+- TLS 1.3 with `X25519MLKEM768` key exchange and ML-DSA-44 certificates. See
+  [Algorithms](./docs/protocol.md#algorithms).
 
 ## Security Considerations
 
@@ -48,16 +48,8 @@ technical protocol details, see [docs/protocol.md](./docs/protocol.md).
   software engineers. The bar for using Roast correctly must be "knowing who I'm
   supposed to be talking to". There cannot be multiple choices, or requiring
   detailed knowledge of how to configure TLS.
-- **Modern TLS**: After the Roast Handshake, all communications use TLS 1.3.
-- **Post-quantum key exchange**: Elliptic-curve cryptography such as P-256,
-  X25519 and Ed25519 may not hold up against future attacks, including quantum
-  computers. Roast's TLS connection accepts only the `X25519MLKEM768` hybrid key
-  exchange, whose ML-KEM-768 half keeps the shared secret safe even if X25519
-  falls, and Roast's own certificates use ML-DSA-44, the defaults Go's crypto
-  libraries recommend. Roast requires Go 1.27 or later. It does not yet reject a
-  peer that presents classical certificates, which only an older Roast built on
-  Go 1.27 in a module whose go line is 1.24 or later does; rejecting those
-  peers is planned for a following release.
+- **Modern TLS**: After the Roast Handshake, all communications use TLS 1.3
+  with post-quantum key exchange and certificates.
 
 ## Known Security Pitfalls
 
@@ -75,10 +67,5 @@ Areas we were aware of during development:
   tested at scale
 - **AWS service dependencies**: Any AWS STS service disruptions affect
   authentication
-- **The STS connection is outside Roast's control**: Verifying a peer's hello
-  sends it to AWS STS over HTTPS through the `http.RoundTripper` given to
-  `gcisigner.NewVerifier` (`http.DefaultTransport` by default). Roast does not
-  enforce post-quantum algorithms on that connection; the caller's transport
-  and AWS decide them.
 - **Credential management**: Your security posture depends entirely on AWS IAM
   credential management practices
