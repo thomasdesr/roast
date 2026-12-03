@@ -11,7 +11,8 @@ linters:
     - goheader
 
     # Too pedantic / context-dependent
-    - exhaustruct      # Requires ALL struct fields initialized
+    - exhaustruct      # Requires ALL struct fields initialized (deprecated name)
+    - exhaustruct_v5   # Same check under its current name
     - varnamelen       # Variable name length must match scope
     - gochecknoglobals # No globals at all
     - gochecknoinits   # No init() functions
@@ -19,6 +20,7 @@ linters:
     - testpackage      # Forces _test package (can't test unexported)
     - paralleltest     # Forces t.Parallel() everywhere
     - wsl              # Deprecated in golangci-lint v2, using wsl_v5
+    - gomodguard       # Deprecated in golangci-lint v2.12, using gomodguard_v2
 
     # Style preferences
     - noinlineerr      # Prefer if-scoped errors even with shadowing
@@ -40,6 +42,11 @@ linters:
 
     lll:
       line-length: 140
+
+    gomoddirectives:
+      # The cmd modules build against this repo's own roast through a
+      # relative replace.
+      replace-local: true
 
     nolintlint:
       require-explanation: true
@@ -71,4 +78,5 @@ formatters:
     - goimports
   settings:
     goimports:
-      local-prefixes: github.com/thomasdesr/roast
+      local-prefixes:
+        - github.com/thomasdesr/roast

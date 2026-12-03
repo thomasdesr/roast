@@ -46,11 +46,14 @@ repos:
       - id: typos
 
   - repo: https://github.com/golangci/golangci-lint
-    rev: v2.10.1
+    rev: v2.15.0
     hooks:
       - id: golangci-lint
         args: [--fix]
         stages: [pre-commit]
+        # Must be built with at least the Go version in go.mod to load the code.
+        language_version: "1.27.4"
       - id: golangci-lint-full
         args: [--fix]
         stages: [pre-push, manual]
+        language_version: "1.27.4"
