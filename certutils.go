@@ -15,6 +15,12 @@ import (
 	"github.com/thomasdesr/roast/internal/errorutil"
 )
 
+// keyExchangeGroups is the only key exchange roast offers or accepts: the
+// post-quantum hybrid Go prefers by default. Pinning it means a peer that can
+// only do classical (elliptic-curve) key exchange fails the handshake instead
+// of downgrading.
+var keyExchangeGroups = []tls.CurveID{tls.X25519MLKEM768}
+
 type caBundle struct {
 	priv *ecdsa.PrivateKey
 	cert *x509.Certificate
@@ -95,7 +101,8 @@ func makeServerConfig(localCA caBundle, ch clientHello) (*tls.Config, error) {
 		ClientCAs:    caCertPool,
 		ClientAuth:   tls.RequireAndVerifyClientCert,
 
-		MinVersion: tls.VersionTLS13,
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: keyExchangeGroups,
 	}
 
 	return serverConfig, nil
@@ -165,7 +172,8 @@ func makeClientConfig(localCA caBundle, hostname string, sh serverHello) (*tls.C
 		// Who are we talking to? This should be the hostname of the server
 		ServerName: hostname,
 
-		MinVersion: tls.VersionTLS13,
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: keyExchangeGroups,
 	}
 
 	return clientConfig, nil
