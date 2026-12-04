@@ -164,15 +164,6 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	return tlsConfig, &peer, nil
 }
 
-// helloLimit caps the bytes read for a peer's hello. The server reads the
-// client hello before it authenticates anyone, so without a cap any peer that
-// can connect makes roast buffer as much JSON as it sends before the handshake
-// timeout. A real hello is under 15 KB, and under 23 KB with an ML-DSA-87 CA
-// and a 4 KB session token.
-const helloLimit = 64 << 10
-
-var errHelloTooLarge = fmt.Errorf("hello exceeds the %d-byte limit", helloLimit)
-
 // readHello decodes a peer's hello from r, reading at most helloLimit bytes.
 func readHello(r io.Reader) (*gcisigner.UnverifiedMessage, error) {
 	limited := &io.LimitedReader{R: r, N: helloLimit}
@@ -190,6 +181,15 @@ func readHello(r io.Reader) (*gcisigner.UnverifiedMessage, error) {
 
 	return &msg, nil
 }
+
+// helloLimit caps the bytes read for a peer's hello. The server reads the
+// client hello before it authenticates anyone, so without a cap any peer that
+// can connect makes roast buffer as much JSON as it sends before the handshake
+// timeout. A real hello is under 15 KB, and under 23 KB with an ML-DSA-87 CA
+// and a 4 KB session token.
+const helloLimit = 64 << 10
+
+var errHelloTooLarge = fmt.Errorf("hello exceeds the %d-byte limit", helloLimit)
 
 // closeOnCancel closes c when ctx ends, until the returned stop is called. The
 // hello's JSON reads and writes do not watch ctx, so closing the conn is what
