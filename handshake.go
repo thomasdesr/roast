@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -48,12 +50,12 @@ func clientHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 		peer PeerMetadata
 	)
 	{
-		var signedResponse gcisigner.UnverifiedMessage
-		if err := json.NewDecoder(conn).Decode(&signedResponse); err != nil {
+		signedResponse, err := readHello(conn)
+		if err != nil {
 			return nil, nil, errorutil.Wrap(err, "failed to read server handshake")
 		}
 
-		verifiedResponse, err := verifier.Verify(ctx, &signedResponse)
+		verifiedResponse, err := verifier.Verify(ctx, signedResponse)
 		if err != nil {
 			return nil, nil, errorutil.Wrap(err, "failed to verify server hello")
 		}
@@ -105,12 +107,12 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 		peer PeerMetadata
 	)
 	{
-		var unverifiedHandshake gcisigner.UnverifiedMessage
-		if err := json.NewDecoder(conn).Decode(&unverifiedHandshake); err != nil {
+		unverifiedHandshake, err := readHello(conn)
+		if err != nil {
 			return nil, nil, errorutil.Wrap(err, "failed to read client handshake")
 		}
 
-		verifiedHandshake, err := verifier.Verify(ctx, &unverifiedHandshake)
+		verifiedHandshake, err := verifier.Verify(ctx, unverifiedHandshake)
 		if err != nil {
 			return nil, nil, errorutil.Wrap(err, "failed to verify client hello")
 		}
@@ -160,6 +162,33 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	}
 
 	return tlsConfig, &peer, nil
+}
+
+// helloLimit caps the bytes read for a peer's hello. The server reads the
+// client hello before it authenticates anyone, so without a cap any peer that
+// can connect makes roast buffer as much JSON as it sends before the handshake
+// timeout. A real hello is under 15 KB, and under 23 KB with an ML-DSA-87 CA
+// and a 4 KB session token.
+const helloLimit = 64 << 10
+
+var errHelloTooLarge = fmt.Errorf("hello exceeds the %d-byte limit", helloLimit)
+
+// readHello decodes a peer's hello from r, reading at most helloLimit bytes.
+func readHello(r io.Reader) (*gcisigner.UnverifiedMessage, error) {
+	limited := &io.LimitedReader{R: r, N: helloLimit}
+
+	var msg gcisigner.UnverifiedMessage
+	if err := json.NewDecoder(limited).Decode(&msg); err != nil {
+		// The limit ends the read with an EOF. With every allowed byte read and
+		// the hello still incomplete, the hello is larger than the limit.
+		if limited.N == 0 && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
+			return nil, errHelloTooLarge
+		}
+
+		return nil, errorutil.Wrap(err, "failed to decode hello")
+	}
+
+	return &msg, nil
 }
 
 // closeOnCancel closes c when ctx ends, until the returned stop is called. The
