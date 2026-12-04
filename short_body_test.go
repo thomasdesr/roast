@@ -18,17 +18,17 @@ import (
 // verifier unmasks the Body before it asks STS anything, so any peer that can
 // connect can send one.
 func TestShortBodyHelloFails(t *testing.T) {
-	// A valid 32-byte Mask, base64 encoded, and Bodies around the 24-byte
-	// nonce. "AAAA" is 3 bytes; the long Body is 23.
-	const mask = `"Mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="`
+	// A valid Region and 32-byte Mask, base64 encoded, and Bodies around the
+	// 24-byte nonce. "AAAA" is 3 bytes; the long Body is 23. The Region lets
+	// each hello past the Region check to the unmasking.
+	const fields = `"Region":"us-west-2","Mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="`
 
 	hellos := map[string]string{
-		"no Body":       `{` + mask + `}`,
-		"3-byte Body":   `{"Body":"AAAA",` + mask + `}`,
-		"23-byte Body":  `{"Body":"` + strings.Repeat("A", 28) + `AAA=",` + mask + `}`,
-		"empty Body":    `{"Body":"",` + mask + `}`,
-		"null Body":     `{"Body":null,` + mask + `}`,
-		"with a Region": `{"Body":"AAAA",` + mask + `,"Region":"us-west-2"}`,
+		"no Body":      `{` + fields + `}`,
+		"3-byte Body":  `{"Body":"AAAA",` + fields + `}`,
+		"23-byte Body": `{"Body":"` + strings.Repeat("A", 28) + `AAA=",` + fields + `}`,
+		"empty Body":   `{"Body":"",` + fields + `}`,
+		"null Body":    `{"Body":null,` + fields + `}`,
 	}
 
 	type upgradeFunc func(context.Context, net.Conn) (*tls.Conn, *roast.PeerMetadata, error)
