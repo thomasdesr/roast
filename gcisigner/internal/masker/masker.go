@@ -32,6 +32,10 @@ func Unmask(mask []byte, data []byte) ([]byte, error) {
 	}
 
 	var nonce [24]byte
+	if len(data) < len(nonce) {
+		return nil, errShortData
+	}
+
 	copy(nonce[:], data[:24])
 
 	resp, ok := secretbox.Open(nil, data[24:], &nonce, (*[32]byte)(mask))
@@ -41,3 +45,5 @@ func Unmask(mask []byte, data []byte) ([]byte, error) {
 
 	return resp, nil
 }
+
+var errShortData = errors.New("masked data too short")
