@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net"
 	"strings"
 
@@ -142,4 +143,17 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	}
 
 	return tlsConfig, &peer, nil
+}
+
+// closeOnCancel closes c when ctx ends, until the returned stop is called. The
+// hello's JSON reads and writes do not watch ctx, so closing the conn is what
+// unblocks them. A conn closed here is abandoned: a failed handshake cannot be
+// retried on it.
+//
+// stop returns false when ctx already ended, so c is closed or closing.
+func closeOnCancel(ctx context.Context, c io.Closer) (stop func() bool) {
+	return context.AfterFunc(ctx, func() {
+		// The caller reports ctx's error; a close failure adds nothing.
+		_ = c.Close()
+	})
 }

@@ -85,7 +85,14 @@ func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn
 	c.SetDeadline(time.Now().Add(l.handshakeTimeout))
 	defer c.SetDeadline(time.Time{})
 
+	stop := closeOnCancel(ctx, c)
 	tlsConf, peerMetadata, err := serverHandshake(ctx, c, l.Signer, l.Verifier)
+
+	// An ended ctx wins even if the hello completed: c may already be closed.
+	if !stop() {
+		return nil, nil, errorutil.Wrap(ctx.Err(), "hello exchange interrupted")
+	}
+
 	if err != nil {
 		return nil, nil, errorutil.Wrap(err, "failed to complete a roast handshake")
 	}
