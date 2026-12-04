@@ -186,7 +186,7 @@ func readHello(r io.Reader) (*gcisigner.UnverifiedMessage, error) {
 // client hello before it authenticates anyone, so without a cap any peer that
 // can connect makes roast buffer as much JSON as it sends before the handshake
 // timeout. A real hello is under 15 KB, and under 23 KB with an ML-DSA-87 CA
-// and a 4 KB session token.
+// and a 4 KB X-Amz-Security-Token.
 const helloLimit = 64 << 10
 
 var errHelloTooLarge = fmt.Errorf("hello exceeds the %d-byte limit", helloLimit)
