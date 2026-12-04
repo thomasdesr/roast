@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -129,16 +130,23 @@ func (s *exactSizeSigner) Sign(ctx context.Context, payload []byte) (*gcisigner.
 		return nil, errorutil.Wrap(err, "failed to encode the hello to measure it")
 	}
 
+	if len(encoded) > s.size {
+		return nil, errorutil.Wrapf(errHelloOverTarget, "unpadded hello is %d bytes, target is %d", len(encoded), s.size)
+	}
+
 	// The token's value is ASCII letters, which JSON writes one byte each.
 	msg.XAmzSecurityToken += strings.Repeat("T", s.size-len(encoded))
 
 	return msg, nil
 }
 
+var errHelloOverTarget = errors.New("hello is already larger than the target size")
+
 // queuedPipe returns the two ends of an in-memory conn. A Write returns at
-// once and its bytes reach the peer in order, and a Read gets as many queued
-// bytes as fit in its buffer. The peer's reads are then fixed by its buffer
-// sizes alone, so where a json.Decoder's buffer ends does not depend on timing.
+// once and its bytes reach the peer in order. A Read copies from one queued
+// Write only, as much of it as fits in the Read's buffer. The peer's reads are
+// then fixed by its buffer sizes and by where the sender's writes end, so where
+// a json.Decoder's buffer ends does not depend on timing.
 func queuedPipe(t *testing.T) (client, server *queuedConn) {
 	t.Helper()
 
