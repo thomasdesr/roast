@@ -76,6 +76,10 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	// Proactively try to trigger a handshake. This is a Dial so ensure this
 	// happens before we give the connection back to the caller.
 	if err := c.HandshakeContext(ctx); err != nil {
+		// The caller gets no conn to close, so close it here. The handshake
+		// error is the one worth reporting; a close failure adds nothing.
+		_ = conn.Close()
+
 		return nil, errorutil.Wrap(err, "failed to complete a roast handshake")
 	}
 
