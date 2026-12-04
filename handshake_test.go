@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"strings"
 	"testing"
 )
@@ -24,6 +25,47 @@ func TestPeerHost(t *testing.T) {
 			t.Errorf("peerHost(%q) = %q, want %q", tc.address, got, tc.want)
 		}
 	}
+}
+
+// FuzzPeerHost checks that peerHost returns an address with a port as its
+// host without any IPv6 zone, and any other address whole.
+func FuzzPeerHost(f *testing.F) {
+	for _, address := range []string{
+		"127.0.0.1:443",
+		"[::1]:443",
+		"example.com:443",
+		"/run/roast.sock",
+		"[fe80::1%en0]:443",
+		"[fe80::1%en0%en1]:443",
+		"[%]:0",
+		"%:1",
+		":443",
+		"fe80::1%en0",
+		"",
+	} {
+		f.Add(address)
+	}
+
+	f.Fuzz(func(t *testing.T, address string) {
+		got := peerHost(address)
+
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			if got != address {
+				t.Fatalf("peerHost(%q) = %q, want the address with no port whole", address, got)
+			}
+
+			return
+		}
+
+		if strings.Contains(got, "%") {
+			t.Errorf("peerHost(%q) = %q, which has a zone", address, got)
+		}
+
+		if !strings.HasPrefix(host, got) || (!strings.Contains(host, "%") && got != host) {
+			t.Errorf("peerHost(%q) = %q, want the host %q up to any zone", address, got, host)
+		}
+	})
 }
 
 func TestReadHelloLimit(t *testing.T) {
