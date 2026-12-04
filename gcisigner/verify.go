@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -100,6 +101,12 @@ func (v *unconstrainedSigV4Verifier) VerifyPayload(ctx context.Context, msg *Unv
 }
 
 func canonicalRequestFrom(ctx context.Context, msg *UnverifiedMessage) (*http.Request, []byte, error) {
+	// The Region names the host whose answer is trusted as STS's. Decoding a
+	// message from JSON checks it, but a caller may build the message itself.
+	if !msg.Region.IsValid() {
+		return nil, nil, errorutil.Wrapf(errInvalidRegion, "%q", msg.Region)
+	}
+
 	// Construct sts:GetCallerIdentity URL for verification
 	uri, _ := url.Parse(strings.Replace(awsapi.RegionalGetCallerIdentityURLTemplate, "{region}", msg.Region.String(), 1))
 
@@ -134,3 +141,5 @@ func canonicalRequestFrom(ctx context.Context, msg *UnverifiedMessage) (*http.Re
 
 	return req, unmaskedPayload, nil
 }
+
+var errInvalidRegion = errors.New("invalid region")
