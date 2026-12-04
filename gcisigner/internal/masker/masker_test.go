@@ -3,6 +3,7 @@ package masker
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"testing"
 
@@ -76,17 +77,16 @@ func FuzzUnmask(f *testing.F) {
 }
 
 // FuzzMaskRoundTrip checks that Unmask reverses Mask for any valid mask and
-// payload.
+// payload. The 32-byte mask is the SHA-256 of the fuzzed seed, so every input
+// is a valid mask.
 func FuzzMaskRoundTrip(f *testing.F) {
-	f.Add(make([]byte, 32), []byte(nil))
-	f.Add(bytes.Repeat([]byte{0xa5}, 32), []byte("hello world"))
+	f.Add([]byte(nil), []byte(nil))
+	f.Add([]byte("seed"), []byte("hello world"))
 
-	f.Fuzz(func(t *testing.T, mask, payload []byte) {
-		if len(mask) != 32 {
-			t.Skip()
-		}
+	f.Fuzz(func(t *testing.T, seed, payload []byte) {
+		mask := sha256.Sum256(seed)
 
-		got, err := Unmask(mask, Mask(mask, payload))
+		got, err := Unmask(mask[:], Mask(mask[:], payload))
 		if err != nil {
 			t.Fatal(err)
 		}
