@@ -64,6 +64,38 @@ func TestRoundTrip(t *testing.T) {
 	t.Log("success")
 }
 
+// TestRoundTripOverLoopback dials each address family's loopback, because the
+// client derives the server's certificate name from the dialed address.
+func TestRoundTripOverLoopback(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		address string
+		// optional families skip rather than fail on a host without them.
+		optional bool
+	}{
+		{name: "IPv4", address: "127.0.0.1:0"},
+		{name: "IPv6", address: "[::1]:0", optional: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", tc.address)
+			if err != nil {
+				if tc.optional {
+					t.Skipf("no %s loopback on this host: %v", tc.name, err)
+				}
+
+				t.Fatalf("failed to listen on %s: %v", tc.address, err)
+			}
+
+			t.Cleanup(func() { listener.Close() })
+			t.Logf("Listening on %v", listener.Addr())
+
+			wrapped, dialCtx := testutils.WrapListener(t, listener)
+			l, d := validListenerAndDialer(t, wrapped, dialCtx)
+			runRoundTrip(context.Background(), t, l, d.DialContext)
+		})
+	}
+}
+
 func runRoundTrip(ctx context.Context, t *testing.T, listener net.Listener, dialCtx func(context.Context, string, string) (net.Conn, error)) {
 	ctx, cancel := context.WithTimeout(ctx, time.Second*10)
 	defer cancel()

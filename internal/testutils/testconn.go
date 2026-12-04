@@ -81,6 +81,14 @@ func ListenerDialer(t testing.TB) (net.Listener, func(context.Context, string, s
 		t.Fatalf("failed to listen on socket: %v", err)
 	}
 
+	return WrapListener(t, l)
+}
+
+// WrapListener returns l and a dial func that connects to l whatever address
+// it is given, for a test that needs to choose the listening address itself.
+func WrapListener(tb testing.TB, l net.Listener) (net.Listener, func(context.Context, string, string) (net.Conn, error)) {
+	tb.Helper()
+
 	dialFunc := func(ctx context.Context, network string, address string) (net.Conn, error) {
 		// Ensure we connect to the listener
 		c, err := net.Dial(l.Addr().Network(), l.Addr().String())
@@ -92,10 +100,10 @@ func ListenerDialer(t testing.TB) (net.Listener, func(context.Context, string, s
 			return c, nil
 		}
 
-		return &Conn{Name: "dialer", TB: t, Conn: c, idleTimeout: time.Second * 5}, nil
+		return &Conn{Name: "dialer", TB: tb, Conn: c, idleTimeout: time.Second * 5}, nil
 	}
 
-	return Listener{t, l}, dialFunc
+	return Listener{tb, l}, dialFunc
 }
 
 func ConnPipe(t testing.TB) (net.Conn, net.Conn) {
