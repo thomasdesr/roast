@@ -28,8 +28,10 @@ func TestHelloWithoutRegionSendsNothing(t *testing.T) {
 
 	type upgradeFunc func(context.Context, net.Conn) (*tls.Conn, *roast.PeerMetadata, error)
 
-	upgrades := map[string]func(v gcisigner.Verifier) upgradeFunc{
-		"Listener": func(v gcisigner.Verifier) upgradeFunc {
+	upgrades := map[string]func(t *testing.T, v gcisigner.Verifier) upgradeFunc{
+		"Listener": func(t *testing.T, v gcisigner.Verifier) upgradeFunc {
+			t.Helper()
+
 			l, err := roast.NewListener(nil, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -39,7 +41,9 @@ func TestHelloWithoutRegionSendsNothing(t *testing.T) {
 
 			return l.UpgradeServerConn
 		},
-		"Dialer": func(v gcisigner.Verifier) upgradeFunc {
+		"Dialer": func(t *testing.T, v gcisigner.Verifier) upgradeFunc {
+			t.Helper()
+
 			d, err := roast.NewDialer(nil)
 			if err != nil {
 				t.Fatal(err)
@@ -61,7 +65,7 @@ func TestHelloWithoutRegionSendsNothing(t *testing.T) {
 				return true, nil
 			}), sts)
 
-			if _, _, err := newUpgrade(v)(ctx, peerSendingHello(t, hello)); err == nil {
+			if _, _, err := newUpgrade(t, v)(ctx, peerSendingHello(t, hello)); err == nil {
 				t.Errorf("handshake accepted the hello %s", hello)
 			}
 
