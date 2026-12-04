@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -65,8 +66,11 @@ func TestHelloWithoutRegionSendsNothing(t *testing.T) {
 				return true, nil
 			}), sts)
 
-			if _, _, err := newUpgrade(t, v)(ctx, peerSendingHello(t, hello)); err == nil {
-				t.Errorf("handshake accepted the hello %s", hello)
+			// The Region error is an unexported sentinel in gcisigner, which
+			// this package cannot reach, so the test matches its text.
+			_, _, err := newUpgrade(t, v)(ctx, peerSendingHello(t, hello))
+			if err == nil || !strings.Contains(err.Error(), "invalid region") {
+				t.Errorf("handshake error for the hello %s: %v, want an invalid region", hello, err)
 			}
 
 			if hosts := sts.Hosts(); len(hosts) != 0 {

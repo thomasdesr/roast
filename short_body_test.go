@@ -74,7 +74,12 @@ func TestShortBodyHelloFails(t *testing.T) {
 					t.Fatalf("handshake accepted the hello %s", hello)
 				}
 
-				t.Logf("handshake failed: %v", err)
+				// The short-Body error is an unexported sentinel in
+				// gcisigner/internal/masker, which this package cannot
+				// reach, so the test matches its text.
+				if !strings.Contains(err.Error(), "masked data too short") {
+					t.Fatalf("handshake failed before unmasking the hello %s: %v", hello, err)
+				}
 			})
 		}
 	}
