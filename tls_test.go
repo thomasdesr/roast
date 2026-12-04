@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"io"
+	"net"
 	"slices"
 	"testing"
 
@@ -159,4 +160,92 @@ func assertMLDSA44(t *testing.T, side string, cert *x509.Certificate) {
 	if pub.Parameters() != mldsa.MLDSA44() {
 		t.Errorf("%s: peer cert (CA=%v) key uses %v, want %v", side, cert.IsCA, pub.Parameters(), mldsa.MLDSA44())
 	}
+}
+
+// TestServerCertificateNamesDialedIP checks that the server certificate the
+// client verifies names the dialed address as an IP, for each address family.
+func TestServerCertificateNamesDialedIP(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ip   string
+		// optional families skip rather than fail on a host without them.
+		optional bool
+	}{
+		{name: "IPv4", ip: "127.0.0.1"},
+		{name: "IPv6", ip: "::1", optional: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", net.JoinHostPort(tc.ip, "0"))
+			if err != nil {
+				if tc.optional {
+					t.Skipf("no %s loopback on this host: %v", tc.name, err)
+				}
+
+				t.Fatalf("failed to listen on %s: %v", tc.ip, err)
+			}
+
+			t.Cleanup(func() { listener.Close() })
+
+			leaf := handshakeOver(t, listener).VerifiedChains[0][0]
+			if !slices.ContainsFunc(leaf.IPAddresses, net.ParseIP(tc.ip).Equal) {
+				t.Errorf("server certificate IP addresses %v do not include %s", leaf.IPAddresses, tc.ip)
+			}
+
+			if len(leaf.DNSNames) != 0 {
+				t.Errorf("server certificate names DNS names %q, want none", leaf.DNSNames)
+			}
+		})
+	}
+}
+
+// handshakeOver runs a roast handshake over a TCP connection to listener and
+// returns the client's view of the TLS connection.
+func handshakeOver(t *testing.T, listener net.Listener) tls.ConnectionState {
+	t.Helper()
+
+	rl, rd := localValidListenerAndDialer(t)
+
+	var clientState tls.ConnectionState
+
+	var g errgroup.Group
+	g.Go(func() error {
+		conn, err := listener.Accept()
+		if err != nil {
+			return errorutil.Wrap(err, "failed to accept")
+		}
+
+		tlsConn, _, err := rl.UpgradeServerConn(context.Background(), conn)
+		if err != nil {
+			conn.Close()
+
+			return errorutil.Wrap(err, "failed to upgrade server conn")
+		}
+		defer tlsConn.Close()
+
+		return nil
+	})
+	g.Go(func() error {
+		conn, err := net.Dial("tcp", listener.Addr().String())
+		if err != nil {
+			return errorutil.Wrap(err, "failed to dial")
+		}
+
+		tlsConn, _, err := rd.UpgradeClientConn(context.Background(), conn)
+		if err != nil {
+			conn.Close()
+
+			return errorutil.Wrap(err, "failed to upgrade client conn")
+		}
+		defer tlsConn.Close()
+
+		clientState = tlsConn.ConnectionState()
+
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		t.Fatal(err)
+	}
+
+	return clientState
 }
