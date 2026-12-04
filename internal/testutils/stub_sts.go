@@ -57,8 +57,8 @@ func (s *StubSTS) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // CheckVerified fails tb unless verified is what Verify should return for msg
 // after s answered for it: the payload is the body STS saw, STS saw the hello's
-// signature headers, none of them empty, at the hello's region's endpoint, and
-// the caller identity is the one STS returned.
+// signature headers, none of them empty, at the endpoint of the hello's Region,
+// which is on the allowlist, and the caller identity is the one STS returned.
 func (s *StubSTS) CheckVerified(tb testing.TB, msg *gcisigner.UnverifiedMessage, verified *gcisigner.VerifiedMessage) {
 	tb.Helper()
 
@@ -78,6 +78,10 @@ func (s *StubSTS) CheckVerified(tb testing.TB, msg *gcisigner.UnverifiedMessage,
 		if got := s.Header.Get(header); got != want || got == "" {
 			tb.Errorf("STS saw %s %q, want the hello's non-empty %q", header, got, want)
 		}
+	}
+
+	if !msg.Region.IsValid() {
+		tb.Errorf("verified a hello whose Region %q is not on the allowlist", msg.Region)
 	}
 
 	if want := "sts." + msg.Region.String() + ".amazonaws.com"; s.URL.Host != want {

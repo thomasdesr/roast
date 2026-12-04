@@ -12,15 +12,16 @@ import (
 	"github.com/thomasdesr/roast/internal/testutils"
 )
 
-// FuzzVerifySealedBody checks Verify on hellos whose Body is sealed under the
-// hello's own Mask, as any peer can make one, so every input unmasks and
-// reaches the code that builds the STS request from the peer's fields. The
-// stub STS accepts every request, so Verify accepts exactly the hellos whose
-// three signature fields are all set, and asks STS for nothing else. The Mask
-// is the SHA-256 of the fuzzed seed, so every input has a valid mask.
+// FuzzVerifySealedBody checks Verify on messages whose Body is sealed under
+// the message's own Mask, as any peer can make one, so every input unmasks and
+// reaches the code that builds the STS request from the message's fields. The
+// stub STS accepts every request, so Verify accepts exactly the messages whose
+// Region is on the allowlist and whose three signature fields are all set, and
+// asks STS for nothing else. The Mask is the SHA-256 of the fuzzed seed, so
+// every input has a valid mask.
 //
-// The Region is absent or from the allowlist: a hello only gets another value
-// past its JSON decoding when the key is missing.
+// The Region is any string: a caller may build the message itself, and a hello
+// with no Region key decodes to an empty one.
 func FuzzVerifySealedBody(f *testing.F) {
 	const (
 		auth  = "AWS4-HMAC-SHA256 Credential=ASIAEXAMPLE/20261204/us-west-2/sts/aws4_request, SignedHeaders=host;x-amz-date, Signature=0123"
@@ -28,20 +29,23 @@ func FuzzVerifySealedBody(f *testing.F) {
 		date  = "20261204T000000Z"
 	)
 
-	f.Add([]byte("seed"), []byte("hello world"), uint8(absentRegion), auth, token, date)
-	f.Add([]byte(nil), []byte(nil), uint8(1), auth, token, date)
-	f.Add([]byte("seed"), []byte("hello world"), uint8(2), "", token, date)
-	f.Add([]byte("seed"), []byte("hello world"), uint8(2), auth, "", date)
-	f.Add([]byte("seed"), []byte("hello world"), uint8(2), auth, token, "")
-	f.Add([]byte("seed"), []byte(`{"ClientCA":null}`), uint8(3), "a\r\nX-Injected: 1", " ", "\x00")
+	f.Add([]byte("seed"), []byte("hello world"), "us-west-2", auth, token, date)
+	f.Add([]byte(nil), []byte(nil), "ap-northeast-3", auth, token, date)
+	f.Add([]byte("seed"), []byte("hello world"), "", auth, token, date) // a hello with no Region key
+	f.Add([]byte("seed"), []byte("hello world"), "mars-1", auth, token, date)
+	f.Add([]byte("seed"), []byte("hello world"), "attacker.example#", auth, token, date)
+	f.Add([]byte("seed"), []byte("hello world"), "us-west-2", "", token, date)
+	f.Add([]byte("seed"), []byte("hello world"), "us-west-2", auth, "", date)
+	f.Add([]byte("seed"), []byte("hello world"), "us-west-2", auth, token, "")
+	f.Add([]byte("seed"), []byte(`{"ClientCA":null}`), "eu-central-1", "a\r\nX-Injected: 1", " ", "\x00")
 
-	f.Fuzz(func(t *testing.T, seed, payload []byte, regionIndex uint8, auth, token, date string) {
+	f.Fuzz(func(t *testing.T, seed, payload []byte, region, auth, token, date string) {
 		mask := sha256.Sum256(seed)
 
 		msg := &gcisigner.UnverifiedMessage{
 			Body:              masker.Mask(mask[:], payload),
 			Mask:              mask[:],
-			Region:            sealedBodyRegions[int(regionIndex)%len(sealedBodyRegions)],
+			Region:            awsapi.Region(region),
 			AmzAuthorization:  auth,
 			XAmzSecurityToken: token,
 			XAmzDate:          date,
@@ -58,24 +62,17 @@ func FuzzVerifySealedBody(f *testing.F) {
 
 		verified, err := v.Verify(t.Context(), msg)
 
-		// A hello with no Region key decodes to an empty Region, which the
-		// allowlist never sees. Verify asks STS for it at a host that resolves
-		// nowhere.
-		if msg.Region == "" && sts.Called && sts.URL.Host != "sts..amazonaws.com" {
-			t.Fatalf("Verify asked STS at %q for a hello with no Region", sts.URL.Host)
-		}
-
-		fieldsSet := auth != "" && token != "" && date != ""
-		if !fieldsSet {
+		if !msg.Region.IsValid() || auth == "" || token == "" || date == "" {
 			if err == nil || verified != nil || sts.Called {
-				t.Fatalf("Verify with an empty signature field: asked STS %t, returned %+v, %v", sts.Called, verified, err)
+				t.Fatalf("Verify on Region %q with a signature field empty or the Region unlisted: asked STS %t, returned %+v, %v",
+					region, sts.Called, verified, err)
 			}
 
 			return
 		}
 
 		if err != nil {
-			t.Fatalf("Verify rejected a sealed hello with every field set: %v", err)
+			t.Fatalf("Verify rejected a sealed message with a listed Region and every field set: %v", err)
 		}
 
 		sts.CheckVerified(t, msg, verified)
@@ -84,16 +81,4 @@ func FuzzVerifySealedBody(f *testing.F) {
 			t.Errorf("verified payload %q, sealed %q", verified.Payload, payload)
 		}
 	})
-}
-
-// sealedBodyRegions are the Regions a decoded hello can carry: absent, or one
-// from the allowlist.
-const absentRegion = 0
-
-var sealedBodyRegions = []awsapi.Region{
-	absentRegion: "",
-	awsapi.Region_US_EAST_1,
-	awsapi.Region_US_WEST_2,
-	awsapi.Region_EU_CENTRAL_1,
-	awsapi.Region_AP_NORTHEAST_3,
 }

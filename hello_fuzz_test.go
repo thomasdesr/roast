@@ -24,20 +24,20 @@ import (
 // message that carries exactly what STS was asked to verify. The stub STS
 // accepts every request, so only roast's own checks stand in the way.
 func FuzzVerifyHello(f *testing.F) {
-	// A valid 32-byte Mask, base64 encoded, and Bodies around the 24-byte
-	// nonce. "AAAA" is 3 bytes; the long Body is 23.
-	const mask = `"Mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="`
+	// A valid 32-byte Mask and Region, and Bodies around the 24-byte nonce.
+	// "AAAA" is 3 bytes; the long Body is 23.
+	const maskRegion = `"Mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","Region":"us-west-2"`
 
 	signed := signedHello(f)
 
 	for _, hello := range []string{
-		`{` + mask + `}`,
-		`{"Body":"AAAA",` + mask + `}`,
-		`{"Body":"` + strings.Repeat("A", 28) + `AAA=",` + mask + `}`,
-		`{"Body":"",` + mask + `}`,
-		`{"Body":null,` + mask + `}`,
-		`{"Body":"AAAA",` + mask + `,"Region":"us-west-2"}`,
-		`{"Body":"AAAA","Mask":"AAAA"}`,
+		`{` + maskRegion + `}`,
+		`{"Body":"AAAA",` + maskRegion + `}`,
+		`{"Body":"` + strings.Repeat("A", 28) + `AAA=",` + maskRegion + `}`,
+		`{"Body":"",` + maskRegion + `}`,
+		`{"Body":null,` + maskRegion + `}`,
+		`{"Body":"AAAA","Mask":"AAAA","Region":"us-west-2"}`,
+		strings.Replace(string(signed), `"Region":"us-west-2",`, ``, 1),
 		`{"Region":"mars-1"}`,
 		`{}`,
 		`null`,
@@ -77,6 +77,13 @@ func FuzzVerifyHello(f *testing.F) {
 		v := gcisigner.NewVerifier(source_verifiers.MatchesAny([]sources.Role{verifierRole}), sts)
 
 		verified, err := v.Verify(t.Context(), msg)
+
+		// A hello with no Region key decodes to an empty Region, and no other
+		// Region outside the allowlist decodes.
+		if !msg.Region.IsValid() && (err == nil || sts.Called) {
+			t.Fatalf("Verify on a hello with the Region %q asked STS %t and returned %v", msg.Region, sts.Called, err)
+		}
+
 		if err != nil {
 			if verified != nil {
 				t.Fatalf("Verify returned a message alongside the error %v", err)
