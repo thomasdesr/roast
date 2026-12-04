@@ -39,7 +39,7 @@ func clientHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 			return nil, nil, errorutil.Wrap(err, "failed to sign client hello")
 		}
 
-		if err := json.NewEncoder(conn).Encode(signedCH); err != nil {
+		if err := writeHello(conn, signedCH); err != nil {
 			return nil, nil, errorutil.Wrap(err, "failed to write client handshake")
 		}
 	}
@@ -151,7 +151,7 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 			return nil, nil, errorutil.Wrap(err, "failed to sign server hello")
 		}
 
-		if err := json.NewEncoder(conn).Encode(signedSH); err != nil {
+		if err := writeHello(conn, signedSH); err != nil {
 			return nil, nil, errorutil.Wrap(err, "failed to write server handshake")
 		}
 	}
@@ -162,6 +162,24 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	}
 
 	return tlsConfig, &peer, nil
+}
+
+// writeHello writes msg to w as one JSON value with nothing after it. The peer
+// starts its TLS handshake on the conn straight after decoding the hello, and
+// its json.Decoder stops reading at the hello's closing brace when its buffer
+// ends there, so any byte written after the brace can reach TLS as the first
+// byte of a record.
+func writeHello(w io.Writer, msg *gcisigner.SignedMessage) error {
+	encoded, err := json.Marshal(msg)
+	if err != nil {
+		return errorutil.Wrap(err, "failed to encode hello")
+	}
+
+	if _, err := w.Write(encoded); err != nil {
+		return errorutil.Wrap(err, "failed to send hello")
+	}
+
+	return nil
 }
 
 // readHello decodes a peer's hello from r, reading at most helloLimit bytes.
