@@ -69,6 +69,98 @@ func TestClassicalKeyExchangeIsRejected(t *testing.T) {
 	}
 }
 
+// A peer that speaks at most TLS 1.2 must not complete a handshake with
+// roast, in either direction. Each of these properties of roast's configs rules
+// TLS 1.2 out on its own: MinVersion is TLS 1.3; the only key exchange group,
+// X25519MLKEM768, exists only in TLS 1.3; and roast's leaf certificates are
+// ML-DSA, which TLS 1.2 cannot sign with. A roast client is held by the first
+// two, since the peer server asks for no client certificate, and a roast
+// server by all three, so lowering MinVersion alone does not fail this test.
+//
+// The peer is one that could finish a TLS 1.2 handshake on its own: a P-256
+// certificate, which roast accepts (see TestPeerCertificateAlgorithm), Go's
+// default key exchange groups, and as a server no request for a client
+// certificate, which roast's ML-DSA one could not satisfy in TLS 1.2. The
+// control is the same peer allowed TLS 1.3, so the version is the only
+// difference.
+func TestTLS12PeerIsRejected(t *testing.T) {
+	const host = "127.0.0.1"
+
+	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	peerConfig := func(t *testing.T, usage x509.ExtKeyUsage, roastCAPEM []byte, maxVersion uint16) ([]byte, *tls.Config) {
+		t.Helper()
+
+		peerCAPEM, peerLeaf := testPeerCert(t, p256, p256, usage, host)
+
+		conf := testPeerConfig(t, peerLeaf, roastCAPEM)
+		conf.MinVersion, conf.MaxVersion = tls.VersionTLS12, maxVersion
+		conf.CurvePreferences = nil
+
+		return peerCAPEM, conf
+	}
+
+	for _, peer := range []struct {
+		name       string
+		maxVersion uint16
+		wantFail   bool
+	}{
+		{name: "control: TLS 1.3 peer", maxVersion: tls.VersionTLS13},
+		{name: "TLS 1.2 peer", maxVersion: tls.VersionTLS12, wantFail: true},
+	} {
+		t.Run(peer.name+", peer is client", func(t *testing.T) {
+			roastCA, err := makeLocalCA()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			peerCAPEM, clientConf := peerConfig(t, x509.ExtKeyUsageClientAuth, roastCA.certPEM, peer.maxVersion)
+			clientConf.ServerName = host
+
+			serverConf, err := makeServerConfig(*roastCA, clientHello{ClientCA: peerCAPEM, ServerHostnames: []string{host}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			res := handshake(t, serverConf, clientConf)
+			checkTLS12Rejected(t, "server", res.server, res, peer.wantFail)
+		})
+
+		t.Run(peer.name+", peer is server", func(t *testing.T) {
+			roastCA, err := makeLocalCA()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			peerCAPEM, serverConf := peerConfig(t, x509.ExtKeyUsageServerAuth, roastCA.certPEM, peer.maxVersion)
+
+			clientConf, err := makeClientConfig(*roastCA, host, serverHello{ServerCA: peerCAPEM})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			res := handshake(t, serverConf, clientConf)
+			checkTLS12Rejected(t, "client", res.client, res, peer.wantFail)
+		})
+	}
+}
+
+// checkTLS12Rejected fails t unless roast's side of res failed when wantFail
+// is set, and both sides succeeded otherwise.
+func checkTLS12Rejected(t *testing.T, side string, roastErr error, res handshakeResult, wantFail bool) {
+	t.Helper()
+
+	switch {
+	case !wantFail && (res.client != nil || res.server != nil):
+		t.Fatalf("control handshake with a TLS 1.3 peer failed: client=%v server=%v", res.client, res.server)
+	case wantFail && roastErr == nil:
+		t.Fatalf("roast %s completed a handshake with a peer that offers at most TLS 1.2", side)
+	}
+}
+
 // Roast does not yet require ML-DSA-44 from its peers. A peer that negotiates
 // X25519MLKEM768 but presents P-256 certificates still connects, in either
 // direction; such a peer is an older roast built with Go 1.27 in a module
