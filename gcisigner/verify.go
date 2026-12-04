@@ -102,8 +102,8 @@ func (v *unconstrainedSigV4Verifier) VerifyPayload(ctx context.Context, msg *Unv
 
 func canonicalRequestFrom(ctx context.Context, msg *UnverifiedMessage) (*http.Request, []byte, error) {
 	// The Region names the host whose answer is trusted as STS's. Decoding a
-	// Region from JSON checks it, but a hello may omit the key and a caller
-	// may build the message itself.
+	// Region from JSON checks it, but a JSON message may omit the key and a
+	// caller may build the message itself.
 	if !msg.Region.IsValid() {
 		return nil, nil, errorutil.Wrapf(errInvalidRegion, "%q", msg.Region)
 	}
