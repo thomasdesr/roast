@@ -85,7 +85,9 @@ func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn
 	c.SetDeadline(time.Now().Add(l.handshakeTimeout))
 	defer c.SetDeadline(time.Time{})
 
-	tlsConf, peerMetadata, err := serverHandshake(ctx, c, l.Signer, l.Verifier)
+	tlsConf, peerMetadata, err := interruptOnDone(ctx, c, func() (*tls.Config, *PeerMetadata, error) {
+		return serverHandshake(ctx, c, l.Signer, l.Verifier)
+	})
 	if err != nil {
 		return nil, nil, errorutil.Wrap(err, "failed to complete a roast handshake")
 	}
