@@ -15,7 +15,7 @@ import (
 )
 
 func clientHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer, verifier gcisigner.Verifier) (*tls.Config, *PeerMetadata, error) {
-	remoteHost, _, _ := strings.Cut(conn.RemoteAddr().String(), ":") // Trim off any port
+	remoteHost := peerHost(conn.RemoteAddr().String())
 
 	localCA, err := makeLocalCA()
 	if err != nil {
@@ -79,6 +79,23 @@ func clientHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	}
 
 	return tlsConfig, &peer, nil
+}
+
+// peerHost returns the host of a remote address: the name the server's
+// certificate carries and the client verifies. An address with no port, such
+// as a net.Pipe's, comes back whole. An IPv6 zone is dropped: it names an
+// interface on this host, and net.ParseIP rejects a zoned address, so the
+// certificate would carry it as a DNS name while x509 verifies the name as an
+// IP and finds no IP to match.
+func peerHost(address string) string {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return address
+	}
+
+	host, _, _ = strings.Cut(host, "%")
+
+	return host
 }
 
 func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer, verifier gcisigner.Verifier) (*tls.Config, *PeerMetadata, error) {
