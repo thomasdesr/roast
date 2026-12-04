@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -17,6 +18,20 @@ import (
 )
 
 func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) {
+	listener, dialCtx := testutils.ListenerDialer(t)
+
+	return validListenerAndDialer(t, listener, dialCtx)
+}
+
+// validListenerAndDialer wraps listener and dialCtx in a roast listener and
+// dialer whose fake GetCallerIdentity signers accept each other.
+func validListenerAndDialer(
+	tb testing.TB,
+	listener net.Listener,
+	dialCtx func(context.Context, string, string) (net.Conn, error),
+) (*roast.Listener, *roast.Dialer) {
+	tb.Helper()
+
 	const partition = "aws"
 
 	clientRole := arn.ARN{
@@ -50,8 +65,6 @@ func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) 
 	gcisKey := make([]byte, 32)
 	rand.Read(gcisKey)
 
-	listener, dialCtx := testutils.ListenerDialer(t)
-
 	// Create our server
 	serverGCIS := &fakeGCIS{
 		key: gcisKey,
@@ -62,7 +75,7 @@ func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) 
 
 	tlsListener, err := roast.NewListener(listener, []arn.ARN{clientRole})
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	tlsListener.Signer, tlsListener.Verifier = serverGCIS, serverGCIS
@@ -77,7 +90,7 @@ func localValidListenerAndDialer(t testing.TB) (*roast.Listener, *roast.Dialer) 
 
 	tlsDialer, err := roast.NewDialer([]arn.ARN{serverRole})
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	tlsDialer.Signer, tlsDialer.Verifier = clientGCIS, clientGCIS
