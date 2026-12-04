@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net"
 	"strings"
 
@@ -144,27 +145,15 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	return tlsConfig, &peer, nil
 }
 
-// interruptOnDone runs a hello exchange on conn and closes conn if ctx ends
-// before the exchange returns. The hello's JSON reads and writes do not watch
-// ctx, so closing conn is what unblocks them. A conn closed here is abandoned:
-// a failed handshake cannot be retried on it.
+// closeOnCancel closes c when ctx ends, until the returned stop is called. The
+// hello's JSON reads and writes do not watch ctx, so closing the conn is what
+// unblocks them. A conn closed here is abandoned: a failed handshake cannot be
+// retried on it.
 //
-// When ctx ended first the result is ctx's error, even if the exchange
-// completed, because conn may already be closed.
-func interruptOnDone(
-	ctx context.Context,
-	conn net.Conn,
-	hello func() (*tls.Config, *PeerMetadata, error),
-) (*tls.Config, *PeerMetadata, error) {
-	stop := context.AfterFunc(ctx, func() {
-		// The caller sees ctx's error; a close failure adds nothing.
-		_ = conn.Close()
+// stop returns false when ctx already ended, so c is closed or closing.
+func closeOnCancel(ctx context.Context, c io.Closer) (stop func() bool) {
+	return context.AfterFunc(ctx, func() {
+		// The caller reports ctx's error; a close failure adds nothing.
+		_ = c.Close()
 	})
-
-	tlsConf, peer, err := hello()
-	if !stop() {
-		return nil, nil, errorutil.Wrap(ctx.Err(), "hello exchange interrupted")
-	}
-
-	return tlsConf, peer, err
 }
