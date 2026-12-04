@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"testing"
+
+	"golang.org/x/crypto/nacl/secretbox"
 )
 
 func TestNaclMaskBadInput(t *testing.T) {
@@ -51,6 +53,48 @@ func TestMaskRoundTrip(t *testing.T) {
 	if !bytes.Equal(rt, payload) {
 		t.Fatalf("expected empty slice, got %v", rt)
 	}
+}
+
+// FuzzUnmask checks that Unmask returns an error rather than panicking on any
+// mask and data, since both come from an unauthenticated peer's hello.
+func FuzzUnmask(f *testing.F) {
+	mask := make([]byte, 32)
+
+	f.Add(mask, []byte(nil))
+	f.Add(mask, make([]byte, 23))
+	f.Add(mask, make([]byte, 24))
+	f.Add(mask, make([]byte, 39))
+	f.Add(mask, Mask(mask, []byte("hello world")))
+	f.Add([]byte{1, 2, 3}, make([]byte, 40))
+
+	f.Fuzz(func(t *testing.T, mask, data []byte) {
+		out, err := Unmask(mask, data)
+		if err == nil && len(data) < 24+secretbox.Overhead {
+			t.Fatalf("Unmask accepted %d bytes of data, shorter than a nonce and tag: %q", len(data), out)
+		}
+	})
+}
+
+// FuzzMaskRoundTrip checks that Unmask reverses Mask for any valid mask and
+// payload.
+func FuzzMaskRoundTrip(f *testing.F) {
+	f.Add(make([]byte, 32), []byte(nil))
+	f.Add(bytes.Repeat([]byte{0xa5}, 32), []byte("hello world"))
+
+	f.Fuzz(func(t *testing.T, mask, payload []byte) {
+		if len(mask) != 32 {
+			t.Skip()
+		}
+
+		got, err := Unmask(mask, Mask(mask, payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !bytes.Equal(got, payload) {
+			t.Fatalf("Unmask(Mask(%q)) = %q", payload, got)
+		}
+	})
 }
 
 func TestUnmask(t *testing.T) {
