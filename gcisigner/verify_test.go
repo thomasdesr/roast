@@ -159,8 +159,9 @@ func TestVerifyRejectsUnknownRegion(t *testing.T) {
 			})
 
 			if !tc.wantErr {
-				if err != nil || len(sts.hosts) != 1 {
-					t.Fatalf("Verify with Region %q: err %v, STS requests to %q; want no error and one request", tc.region, err, sts.hosts)
+				want := "sts." + string(tc.region) + ".amazonaws.com"
+				if err != nil || len(sts.hosts) != 1 || sts.hosts[0] != want {
+					t.Fatalf("Verify with Region %q: err %v, STS requests to %q; want no error and one request to %q", tc.region, err, sts.hosts, want)
 				}
 
 				return
