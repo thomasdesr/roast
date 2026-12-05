@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// TestConnFailsClosedWhateverTheHandshakeDid checks that a Conn whose
+// TestConnFailsClosedWhenHandshakeGivesNoTLSConn checks that a Conn whose
 // handshake did not return a TLS conn never lets Read or Write reach the conn
 // underneath: not after the handshake returned an error, not after it
 // panicked, and not when the Conn has no handshake function at all.
@@ -18,7 +18,7 @@ import (
 // A handshake function can panic through a caller-supplied Signer or
 // Verifier, and Conn is exported, so a caller can build one without a
 // handshake function. A caller that recovers the panic still holds the Conn.
-func TestConnFailsClosedWhateverTheHandshakeDid(t *testing.T) {
+func TestConnFailsClosedWhenHandshakeGivesNoTLSConn(t *testing.T) {
 	tests := []struct {
 		name      string
 		handshake func(context.Context, net.Conn) (*tls.Conn, *PeerMetadata, error)

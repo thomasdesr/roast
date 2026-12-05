@@ -38,7 +38,7 @@ func (c *Conn) HandshakeContext(ctx context.Context) error {
 	return c.handshakeErr
 }
 
-var errHandshakeIncomplete = errors.New("roast handshake did not complete")
+var errHandshakeIncomplete = errors.New("failed to complete the roast handshake")
 
 func (c *Conn) Read(b []byte) (int, error) {
 	if err := c.HandshakeContext(context.Background()); err != nil {
