@@ -5,12 +5,21 @@ import (
 	"crypto/tls"
 	"net"
 	"sync"
+	"time"
+
+	"github.com/thomasdesr/roast/internal/errorutil"
 )
 
 type Conn struct {
+	// The raw conn until the handshake succeeds, then the TLS conn over it.
+	// Listener.Accept runs the handshake in its own goroutine, so reading this
+	// field while the handshake may be running races with the swap; Conn's
+	// own methods read it under mu.
 	net.Conn
 
 	Peer *PeerMetadata
+
+	mu sync.Mutex // guards the swap of the embedded Conn
 
 	handshake     sync.Once
 	handshakeFunc func(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error)
@@ -20,14 +29,18 @@ type Conn struct {
 func (c *Conn) HandshakeContext(ctx context.Context) error {
 	c.handshake.Do(func() {
 		// Swap out our "Conn" for a TLS conn
-		conn, peer, err := c.handshakeFunc(ctx, c.Conn)
+		conn, peer, err := c.handshakeFunc(ctx, c.conn())
 		if err != nil {
 			c.handshakeErr = err
 
 			return
 		}
 
-		c.Conn, c.Peer = conn, peer
+		c.mu.Lock()
+		c.Conn = conn
+		c.mu.Unlock()
+
+		c.Peer = peer
 	})
 
 	return c.handshakeErr
@@ -38,7 +51,7 @@ func (c *Conn) Read(b []byte) (int, error) {
 		return 0, err
 	}
 
-	return c.Conn.Read(b)
+	return c.conn().Read(b)
 }
 
 func (c *Conn) Write(b []byte) (int, error) {
@@ -46,5 +59,64 @@ func (c *Conn) Write(b []byte) (int, error) {
 		return 0, err
 	}
 
-	return c.Conn.Write(b)
+	return c.conn().Write(b)
+}
+
+// Close closes the TLS conn once the handshake has succeeded, and the raw conn
+// before then, which also ends a handshake in progress.
+func (c *Conn) Close() error {
+	if err := c.conn().Close(); err != nil {
+		return errorutil.Wrap(err, "failed to close roast conn")
+	}
+
+	return nil
+}
+
+// The raw conn and the TLS conn share one socket, so the addresses and
+// deadlines below are the same whichever of them the embedded field holds.
+
+// LocalAddr returns the local network address.
+func (c *Conn) LocalAddr() net.Addr {
+	return c.conn().LocalAddr()
+}
+
+// RemoteAddr returns the remote network address.
+func (c *Conn) RemoteAddr() net.Addr {
+	return c.conn().RemoteAddr()
+}
+
+// SetDeadline sets the read and write deadlines on the underlying conn.
+func (c *Conn) SetDeadline(t time.Time) error {
+	if err := c.conn().SetDeadline(t); err != nil {
+		return errorutil.Wrap(err, "failed to set deadline")
+	}
+
+	return nil
+}
+
+// SetReadDeadline sets the read deadline on the underlying conn.
+func (c *Conn) SetReadDeadline(t time.Time) error {
+	if err := c.conn().SetReadDeadline(t); err != nil {
+		return errorutil.Wrap(err, "failed to set read deadline")
+	}
+
+	return nil
+}
+
+// SetWriteDeadline sets the write deadline on the underlying conn.
+func (c *Conn) SetWriteDeadline(t time.Time) error {
+	if err := c.conn().SetWriteDeadline(t); err != nil {
+		return errorutil.Wrap(err, "failed to set write deadline")
+	}
+
+	return nil
+}
+
+// conn returns the embedded conn. The lock covers only the read of the field,
+// so Close and the deadline setters can interrupt a Read or Write in progress.
+func (c *Conn) conn() net.Conn {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.Conn
 }
