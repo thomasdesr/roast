@@ -3,11 +3,9 @@ package gcisigner_test
 import (
 	"context"
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -17,32 +15,11 @@ import (
 	"github.com/thomasdesr/roast/gcisigner/source_verifiers"
 )
 
-// TestEveryRegionConstantIsAllowed checks that the Region constants and the
-// cases Region.IsValid accepts name the same regions, so a region added to
-// one and not the other fails here.
-func TestEveryRegionConstantIsAllowed(t *testing.T) {
-	constants, cases := regionsSource(t)
-
-	constantNames := make([]string, 0, len(constants))
-	for name := range constants {
-		constantNames = append(constantNames, name)
-	}
-
-	slices.Sort(constantNames)
-	slices.Sort(cases)
-
-	if !slices.Equal(constantNames, cases) {
-		t.Errorf("Region constants %v, IsValid cases %v; want the same names", constantNames, cases)
-	}
-}
-
-// TestAllowedRegionsWork checks that each allowed region can be signed for,
-// survives a JSON round trip, and sends Verify's request to its own regional
-// STS host.
+// TestAllowedRegionsWork checks that each AWS region with a regional STS
+// endpoint can be signed for, survives a JSON round trip, and sends Verify's
+// request to its own regional STS host.
 func TestAllowedRegionsWork(t *testing.T) {
-	constants, _ := regionsSource(t)
-
-	for _, value := range constants {
+	for _, value := range stsRegions {
 		region := awsapi.Region(value)
 
 		t.Run(value, func(t *testing.T) {
@@ -72,10 +49,60 @@ func TestAllowedRegionsWork(t *testing.T) {
 	}
 }
 
+// stsRegions are the commercial AWS regions with a regional STS endpoint, as
+// listed in the AWS General Reference's STS endpoints table
+// (https://docs.aws.amazon.com/general/latest/gr/sts.html) on 2026-12-04.
+// GovCloud and China regions are not allowed.
+var stsRegions = strings.Fields(`
+	af-south-1
+	ap-east-1
+	ap-east-2
+	ap-northeast-1
+	ap-northeast-2
+	ap-northeast-3
+	ap-south-1
+	ap-south-2
+	ap-southeast-1
+	ap-southeast-2
+	ap-southeast-3
+	ap-southeast-4
+	ap-southeast-5
+	ap-southeast-6
+	ap-southeast-7
+	ca-central-1
+	ca-west-1
+	eu-central-1
+	eu-central-2
+	eu-north-1
+	eu-south-1
+	eu-south-2
+	eu-west-1
+	eu-west-2
+	eu-west-3
+	il-central-1
+	me-central-1
+	me-south-1
+	mx-central-1
+	sa-east-1
+	us-east-1
+	us-east-2
+	us-west-1
+	us-west-2
+`)
+
 // TestUnlistedRegionsAreRefused checks that a region off the list is refused
-// at every step that takes one. eu-northeast-1 is not an AWS region.
+// at every step that takes one.
 func TestUnlistedRegionsAreRefused(t *testing.T) {
-	for _, value := range []string{"eu-northeast-1", "us-north-9"} {
+	for _, value := range []string{
+		"eu-northeast-1", // not an AWS region
+		"us-north-9",     // not an AWS region
+		// Their STS hostnames resolve, but AWS documents neither as a region
+		// nor lists an STS endpoint for it.
+		"me-west-1",
+		"sa-west-1",
+		"us-gov-west-1", // GovCloud is not allowed
+		"cn-north-1",    // China is not allowed
+	} {
 		region := awsapi.Region(value)
 
 		t.Run(value, func(t *testing.T) {
@@ -101,93 +128,6 @@ func TestUnlistedRegionsAreRefused(t *testing.T) {
 			}
 		})
 	}
-}
-
-// regionsSource reads awsapi/regions.go and returns its Region constants,
-// name to value, and the constant names IsValid's switch accepts.
-func regionsSource(t *testing.T) (map[string]string, []string) {
-	t.Helper()
-
-	file, err := parser.ParseFile(token.NewFileSet(), "awsapi/regions.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	constants := map[string]string{}
-
-	var cases []string
-
-	ast.Inspect(file, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.ValueSpec:
-			addRegionConstants(t, constants, n)
-		case *ast.FuncDecl:
-			if n.Name.Name == "IsValid" {
-				cases = caseNames(t, n.Body)
-			}
-
-			return false
-		}
-
-		return true
-	})
-
-	if len(constants) == 0 || len(cases) == 0 {
-		t.Fatalf("found %d Region constants and %d IsValid cases in awsapi/regions.go", len(constants), len(cases))
-	}
-
-	return constants, cases
-}
-
-// addRegionConstants adds spec's names and values to constants when spec
-// declares Region constants.
-func addRegionConstants(t *testing.T, constants map[string]string, spec *ast.ValueSpec) {
-	t.Helper()
-
-	if ident, ok := spec.Type.(*ast.Ident); !ok || ident.Name != "Region" {
-		return
-	}
-
-	for i, name := range spec.Names {
-		lit, ok := spec.Values[i].(*ast.BasicLit)
-		if !ok {
-			t.Fatalf("Region constant %s is not a literal", name.Name)
-		}
-
-		value, err := strconv.Unquote(lit.Value)
-		if err != nil {
-			t.Fatalf("Region constant %s: %v", name.Name, err)
-		}
-
-		constants[name.Name] = value
-	}
-}
-
-// caseNames returns the names listed in the case clauses within body.
-func caseNames(t *testing.T, body *ast.BlockStmt) []string {
-	t.Helper()
-
-	var names []string
-
-	ast.Inspect(body, func(n ast.Node) bool {
-		clause, ok := n.(*ast.CaseClause)
-		if !ok {
-			return true
-		}
-
-		for _, expr := range clause.List {
-			ident, ok := expr.(*ast.Ident)
-			if !ok {
-				t.Fatalf("IsValid case %T is not a constant name", expr)
-			}
-
-			names = append(names, ident.Name)
-		}
-
-		return false
-	})
-
-	return names
 }
 
 func staticCredentials() credentials.StaticCredentialsProvider {
