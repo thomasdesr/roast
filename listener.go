@@ -81,9 +81,11 @@ func (l *Listener) Accept() (net.Conn, error) {
 }
 
 func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error) {
-	// Enforce the handshake timeout
-	c.SetDeadline(time.Now().Add(l.handshakeTimeout))
-	defer c.SetDeadline(time.Time{})
+	// Enforce the handshake timeout by closing c, as crypto/tls does for an
+	// ended context. c's deadlines belong to the caller, who can set them on
+	// the Conn from Accept while this runs.
+	ctx, cancel := context.WithTimeout(ctx, l.handshakeTimeout)
+	defer cancel()
 
 	stop := closeOnCancel(ctx, c)
 	tlsConf, peerMetadata, err := serverHandshake(ctx, c, l.Signer, l.Verifier)

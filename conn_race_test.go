@@ -6,12 +6,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/net/http2"
 
 	roast "github.com/thomasdesr/roast"
+	"github.com/thomasdesr/roast/internal/testutils"
 )
 
 // The tests in this file check that an accepted Conn can be used from the
@@ -140,6 +142,66 @@ func TestAcceptedConnCloseInterruptsHandshake(t *testing.T) {
 
 	if err := handshakeWithin(t, accepted, 10*time.Second); err == nil {
 		t.Error("handshake after Close = nil, want an error")
+	}
+}
+
+// TestAcceptedConnKeepsDeadlineSetDuringHandshake checks that a deadline set
+// on an accepted conn before its handshake completes is the deadline the conn
+// underneath has once the handshake is done.
+func TestAcceptedConnKeepsDeadlineSetDuringHandshake(t *testing.T) {
+	listener, dialCtx := testutils.ListenerDialer(t)
+	deadlines := &deadlineListener{Listener: listener}
+	l, d := validListenerAndDialer(t, deadlines, dialCtx)
+
+	accepted, raw := acceptFromRawDial(t, l)
+
+	want := time.Now().Add(time.Hour)
+	if err := accepted.SetDeadline(want); err != nil {
+		t.Fatal(err)
+	}
+
+	upgradeInBackground(d, raw).check(t)
+
+	if err := accepted.HandshakeContext(context.Background()); err != nil {
+		t.Fatalf("server handshake: %v", err)
+	}
+
+	read, write := deadlines.last.deadlines()
+	if !read.Equal(want) || !write.Equal(want) {
+		t.Errorf("deadlines after the handshake = read %v, write %v; want both %v", read, write, want)
+	}
+}
+
+// TestAcceptedConnDeadlineInterruptsHandshake checks that a deadline set on
+// an accepted conn stops a handshake waiting on a peer that never sends its
+// hello, well before the handshake timeout.
+func TestAcceptedConnDeadlineInterruptsHandshake(t *testing.T) {
+	l, _ := localValidListenerAndDialer(t)
+	setHandshakeTimeout(t, l, time.Minute)
+
+	accepted, silent := acceptFromRawDial(t, l)
+	defer silent.Close()
+
+	if err := accepted.SetDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := handshakeWithin(t, accepted, 10*time.Second); err == nil {
+		t.Error("handshake past its deadline = nil, want an error")
+	}
+}
+
+// TestAcceptedConnHandshakeTimesOut checks that the listener's handshake
+// timeout stops a handshake waiting on a peer that never sends its hello.
+func TestAcceptedConnHandshakeTimesOut(t *testing.T) {
+	l, _ := localValidListenerAndDialer(t)
+	setHandshakeTimeout(t, l, 50*time.Millisecond)
+
+	accepted, silent := acceptFromRawDial(t, l)
+	defer silent.Close()
+
+	if err := handshakeWithin(t, accepted, 10*time.Second); err == nil {
+		t.Error("handshake past its timeout = nil, want an error")
 	}
 }
 
@@ -287,4 +349,62 @@ func handshakeWithin(t *testing.T, c *roast.Conn, limit time.Duration) error {
 
 		return nil
 	}
+}
+
+// deadlineListener wraps each conn it accepts in a deadlineConn and keeps the
+// last one.
+type deadlineListener struct {
+	net.Listener
+
+	last *deadlineConn
+}
+
+func (l *deadlineListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+
+	l.last = &deadlineConn{Conn: c}
+
+	return l.last, nil
+}
+
+// deadlineConn records the read and write deadlines last set on it.
+type deadlineConn struct {
+	net.Conn
+
+	mu          sync.Mutex
+	read, write time.Time
+}
+
+func (c *deadlineConn) SetDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.read, c.write = t, t
+	c.mu.Unlock()
+
+	return c.Conn.SetDeadline(t)
+}
+
+func (c *deadlineConn) SetReadDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.read = t
+	c.mu.Unlock()
+
+	return c.Conn.SetReadDeadline(t)
+}
+
+func (c *deadlineConn) SetWriteDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.write = t
+	c.mu.Unlock()
+
+	return c.Conn.SetWriteDeadline(t)
+}
+
+func (c *deadlineConn) deadlines() (read, write time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.read, c.write
 }

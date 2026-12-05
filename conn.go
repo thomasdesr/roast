@@ -85,7 +85,8 @@ func (c *Conn) RemoteAddr() net.Addr {
 	return c.conn().RemoteAddr()
 }
 
-// SetDeadline sets the read and write deadlines on the underlying conn.
+// SetDeadline sets the read and write deadlines on the underlying conn. A
+// deadline set while the handshake runs applies to the handshake too.
 func (c *Conn) SetDeadline(t time.Time) error {
 	if err := c.conn().SetDeadline(t); err != nil {
 		return errorutil.Wrap(err, "failed to set deadline")
@@ -94,7 +95,8 @@ func (c *Conn) SetDeadline(t time.Time) error {
 	return nil
 }
 
-// SetReadDeadline sets the read deadline on the underlying conn.
+// SetReadDeadline sets the read deadline on the underlying conn. A deadline
+// set while the handshake runs applies to the handshake too.
 func (c *Conn) SetReadDeadline(t time.Time) error {
 	if err := c.conn().SetReadDeadline(t); err != nil {
 		return errorutil.Wrap(err, "failed to set read deadline")
@@ -103,7 +105,8 @@ func (c *Conn) SetReadDeadline(t time.Time) error {
 	return nil
 }
 
-// SetWriteDeadline sets the write deadline on the underlying conn.
+// SetWriteDeadline sets the write deadline on the underlying conn. A deadline
+// set while the handshake runs applies to the handshake too.
 func (c *Conn) SetWriteDeadline(t time.Time) error {
 	if err := c.conn().SetWriteDeadline(t); err != nil {
 		return errorutil.Wrap(err, "failed to set write deadline")
