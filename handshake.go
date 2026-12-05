@@ -109,12 +109,12 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	{
 		unverifiedHandshake, err := readHello(conn)
 		if err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to read client handshake")
+			return nil, nil, &helloStepError{step: "failed to read client handshake", err: err}
 		}
 
 		verifiedHandshake, err := verifier.Verify(ctx, unverifiedHandshake)
 		if err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to verify client hello")
+			return nil, nil, &helloStepError{step: "failed to verify client hello", err: err}
 		}
 
 		if err := json.Unmarshal(verifiedHandshake.Payload, &ch); err != nil {
@@ -148,11 +148,11 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 
 		signedSH, err := signer.Sign(ctx, sh)
 		if err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to sign server hello")
+			return nil, nil, &helloStepError{step: "failed to sign server hello", err: err}
 		}
 
 		if err := writeHello(conn, signedSH); err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to write server handshake")
+			return nil, nil, &helloStepError{step: "failed to write server handshake", err: err}
 		}
 	}
 
@@ -163,6 +163,19 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 
 	return tlsConfig, &peer, nil
 }
+
+// helloStepError is the error from a step of the server's hello that waits on
+// the peer, the signer or the verifier. When the listener's handshake timeout
+// ends such a step, the step's own error is only the closed conn or the ended
+// context, so the listener reports the step with the timeout instead.
+type helloStepError struct {
+	step string
+	err  error
+}
+
+func (e *helloStepError) Error() string { return e.step + ": " + e.err.Error() }
+
+func (e *helloStepError) Unwrap() error { return e.err }
 
 // writeHello writes msg to w as one JSON value with nothing after it. The peer
 // starts its TLS handshake on the conn straight after decoding the hello, and

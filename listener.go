@@ -3,6 +3,8 @@ package roast
 import (
 	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"time"
@@ -82,11 +84,10 @@ func (l *Listener) Accept() (net.Conn, error) {
 }
 
 func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error) {
-	// Enforce the handshake timeout by closing c, as crypto/tls does for an
-	// ended context. c's deadlines belong to the caller, who can set them on
-	// the Conn from Accept while this runs. The timeout reports
-	// os.ErrDeadlineExceeded, as the dialer's deadline-based timeout does.
-	ctx, cancel := context.WithTimeoutCause(ctx, l.handshakeTimeout, os.ErrDeadlineExceeded)
+	// Enforce the handshake timeout by closing c when it passes, as crypto/tls
+	// does for an ended context, so that c's deadlines stay the caller's: the
+	// caller can set them on the Conn from Accept while this runs.
+	ctx, cancel := context.WithTimeoutCause(ctx, l.handshakeTimeout, errHandshakeTimeout)
 	defer cancel()
 
 	stop := closeOnCancel(ctx, c)
@@ -94,7 +95,11 @@ func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn
 
 	// An ended ctx wins even if the hello completed: c may already be closed.
 	if !stop() {
-		return nil, nil, errorutil.Wrap(context.Cause(ctx), "hello exchange interrupted")
+		if errors.Is(context.Cause(ctx), errHandshakeTimeout) {
+			return nil, nil, errorutil.Wrap(helloTimeout(err), "failed to complete a roast handshake")
+		}
+
+		return nil, nil, errorutil.Wrap(ctx.Err(), "hello exchange interrupted")
 	}
 
 	if err != nil {
@@ -105,12 +110,28 @@ func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn
 
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		// tls.Conn reports an ended ctx as ctx.Err(), which drops the cause.
-		if ctx.Err() != nil {
-			err = context.Cause(ctx)
+		if errors.Is(context.Cause(ctx), errHandshakeTimeout) {
+			err = errHandshakeTimeout
 		}
 
 		return nil, nil, errorutil.Wrap(err, "failed to complete a tls handshake")
 	}
 
 	return tlsConn, peerMetadata, nil
+}
+
+// errHandshakeTimeout is the cause of a handshake the listener's timeout
+// ended. It wraps os.ErrDeadlineExceeded in a value of its own, so the
+// listener can tell its timeout apart from a cause the caller's context
+// carries.
+var errHandshakeTimeout = fmt.Errorf("%w", os.ErrDeadlineExceeded)
+
+// helloTimeout reports a hello the handshake timeout ended, naming the step
+// that was waiting when the hello's error says which.
+func helloTimeout(err error) error {
+	if step, ok := errors.AsType[*helloStepError](err); ok {
+		return errorutil.Wrap(errHandshakeTimeout, step.step)
+	}
+
+	return errHandshakeTimeout
 }
