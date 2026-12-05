@@ -28,8 +28,20 @@ const (
 	Region_EU_SOUTH_1     Region = "eu-south-1"
 	Region_AP_EAST_1      Region = "ap-east-1"
 	Region_EU_WEST_3      Region = "eu-west-3"
-	Region_EU_NORTHEAST_1 Region = "eu-northeast-1"
 	Region_AP_NORTHEAST_3 Region = "ap-northeast-3"
+	Region_AP_SOUTHEAST_3 Region = "ap-southeast-3"
+	Region_ME_CENTRAL_1   Region = "me-central-1"
+	Region_EU_CENTRAL_2   Region = "eu-central-2"
+	Region_EU_SOUTH_2     Region = "eu-south-2"
+	Region_AP_SOUTH_2     Region = "ap-south-2"
+	Region_AP_SOUTHEAST_4 Region = "ap-southeast-4"
+	Region_IL_CENTRAL_1   Region = "il-central-1"
+	Region_CA_WEST_1      Region = "ca-west-1"
+	Region_AP_SOUTHEAST_5 Region = "ap-southeast-5"
+	Region_AP_SOUTHEAST_7 Region = "ap-southeast-7"
+	Region_MX_CENTRAL_1   Region = "mx-central-1"
+	Region_AP_EAST_2      Region = "ap-east-2"
+	Region_AP_SOUTHEAST_6 Region = "ap-southeast-6"
 )
 
 func (r Region) MarshalJSON() ([]byte, error) {
@@ -79,8 +91,20 @@ func (r Region) IsValid() bool {
 		Region_EU_SOUTH_1,
 		Region_AP_EAST_1,
 		Region_EU_WEST_3,
-		Region_EU_NORTHEAST_1,
-		Region_AP_NORTHEAST_3:
+		Region_AP_NORTHEAST_3,
+		Region_AP_SOUTHEAST_3,
+		Region_ME_CENTRAL_1,
+		Region_EU_CENTRAL_2,
+		Region_EU_SOUTH_2,
+		Region_AP_SOUTH_2,
+		Region_AP_SOUTHEAST_4,
+		Region_IL_CENTRAL_1,
+		Region_CA_WEST_1,
+		Region_AP_SOUTHEAST_5,
+		Region_AP_SOUTHEAST_7,
+		Region_MX_CENTRAL_1,
+		Region_AP_EAST_2,
+		Region_AP_SOUTHEAST_6:
 		return true
 	}
 
