@@ -47,7 +47,7 @@ func TestConnFailsClosedWhenHandshakeGivesNoTLSConn(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			raw, received := unauthenticatedPeer(t)
-			conn := &Conn{Conn: raw, handshakeFunc: tt.handshake}
+			conn := newConn(raw, tt.handshake)
 
 			buf := make([]byte, 64)
 

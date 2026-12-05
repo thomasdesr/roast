@@ -68,10 +68,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 		return nil, err
 	}
 
-	c := &Conn{
-		Conn:          conn,
-		handshakeFunc: d.UpgradeClientConn,
-	}
+	c := newConn(conn, d.UpgradeClientConn)
 
 	// Proactively try to trigger a handshake. This is a Dial so ensure this
 	// happens before we give the connection back to the caller.

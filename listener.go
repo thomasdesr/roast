@@ -68,10 +68,7 @@ func (l *Listener) Accept() (net.Conn, error) {
 		return nil, err
 	}
 
-	c := &Conn{
-		Conn:          conn,
-		handshakeFunc: l.UpgradeServerConn,
-	}
+	c := newConn(conn, l.UpgradeServerConn)
 
 	// Proactively trigger a handshake, and ignore any errors (they'll be
 	// returned on any read/write).
