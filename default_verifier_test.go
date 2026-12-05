@@ -67,7 +67,7 @@ func TestDefaultVerifierEnforcesAllowedRoles(t *testing.T) {
 
 				verified, err := newVerifier(t).Verify(context.Background(), hello)
 				if !sts.Called {
-					t.Fatalf("%s's default verifier decided on a hello without asking STS: %v", name, err)
+					t.Fatalf("%s's default verifier did not send the hello to the stub STS installed as http.DefaultTransport: %v", name, err)
 				}
 
 				if !tc.want {
@@ -91,7 +91,8 @@ func TestDefaultVerifierEnforcesAllowedRoles(t *testing.T) {
 
 var fakeCredentials = credentials.NewStaticCredentialsProvider("AKIA", "SK", "TK")
 
-// useDefaultTransport makes tr http.DefaultTransport until tb ends.
+// useDefaultTransport makes tr http.DefaultTransport until tb ends. The swap is
+// process-global, so no test in this package that uses it may run in parallel.
 func useDefaultTransport(tb testing.TB, tr http.RoundTripper) {
 	tb.Helper()
 

@@ -126,7 +126,7 @@ func TestTLS12PeerIsRejected(t *testing.T) {
 			}
 
 			res := handshake(t, serverConf, clientConf)
-			checkTLS12Rejected(t, "server", res.server, res, peer.wantFail)
+			checkTLS12Rejected(t, "server", res, peer.wantFail)
 		})
 
 		t.Run(peer.name+", peer is server", func(t *testing.T) {
@@ -143,15 +143,20 @@ func TestTLS12PeerIsRejected(t *testing.T) {
 			}
 
 			res := handshake(t, serverConf, clientConf)
-			checkTLS12Rejected(t, "client", res.client, res, peer.wantFail)
+			checkTLS12Rejected(t, "client", res, peer.wantFail)
 		})
 	}
 }
 
-// checkTLS12Rejected fails t unless roast's side of res failed when wantFail
-// is set, and both sides succeeded otherwise.
-func checkTLS12Rejected(t *testing.T, side string, roastErr error, res handshakeResult, wantFail bool) {
+// checkTLS12Rejected fails t unless roast's side of res, "server" or "client",
+// failed when wantFail is set, and both sides succeeded otherwise.
+func checkTLS12Rejected(t *testing.T, side string, res handshakeResult, wantFail bool) {
 	t.Helper()
+
+	roastErr := res.client
+	if side == "server" {
+		roastErr = res.server
+	}
 
 	switch {
 	case !wantFail && (res.client != nil || res.server != nil):
