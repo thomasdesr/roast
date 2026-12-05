@@ -62,7 +62,7 @@ func FuzzPeerHost(f *testing.F) {
 			t.Errorf("peerHost(%q) = %q, which has a zone", address, got)
 		}
 
-		if !strings.HasPrefix(host, got) || (!strings.Contains(host, "%") && got != host) {
+		if zoned := strings.Contains(host, "%"); (zoned && !strings.HasPrefix(host, got+"%")) || (!zoned && got != host) {
 			t.Errorf("peerHost(%q) = %q, want the host %q up to any zone", address, got, host)
 		}
 	})
