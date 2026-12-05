@@ -28,7 +28,13 @@ func FuzzVerifyHello(f *testing.F) {
 	// "AAAA" is 3 bytes; the long Body is 23.
 	const maskRegion = `"Mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","Region":"us-west-2"`
 
-	signed := signedHello(f)
+	verifierRole := testRole(f, "ClientRole")
+
+	// The signed hello is the seed that reaches STS: it must verify.
+	signed := string(signedHello(f))
+	if _, _, err := verifyHello(f, verifierRole, []byte(signed)); err != nil {
+		f.Fatalf("the signed hello seed does not verify: %v", err)
+	}
 
 	for _, hello := range []string{
 		`{` + maskRegion + `}`,
@@ -37,22 +43,20 @@ func FuzzVerifyHello(f *testing.F) {
 		`{"Body":"",` + maskRegion + `}`,
 		`{"Body":null,` + maskRegion + `}`,
 		`{"Body":"AAAA","Mask":"AAAA","Region":"us-west-2"}`,
-		strings.Replace(string(signed), `"Region":"us-west-2",`, ``, 1),
+		mustReplace(f, signed, `"Region":"us-west-2",`, ``),
 		`{"Region":"mars-1"}`,
 		`{}`,
 		`null`,
 		`[]`,
 		``,
-		string(signed),
-		string(signed) + `garbage`,
-		strings.Replace(string(signed), `"XAmzSecurityToken":"TK"`, `"XAmzSecurityToken":""`, 1),
+		signed,
+		signed + `garbage`,
+		mustReplace(f, signed, `"XAmzSecurityToken":"TK"`, `"XAmzSecurityToken":""`),
 		string(paddedHello(helloLimit)),
 		string(paddedHello(helloLimit + 1)),
 	} {
 		f.Add([]byte(hello))
 	}
-
-	verifierRole := testRole(f, "ClientRole")
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		r := bytes.NewReader(data)
@@ -70,13 +74,7 @@ func FuzzVerifyHello(f *testing.F) {
 			return
 		}
 
-		sts := &testutils.StubSTS{CallerIdentity: awsapi.GetCallerIdentityResult{
-			Arn:     "arn:aws:sts::1234567890:assumed-role/ClientRole/session",
-			Account: "1234567890",
-		}}
-		v := gcisigner.NewVerifier(source_verifiers.MatchesAny([]sources.Role{verifierRole}), sts)
-
-		verified, err := v.Verify(t.Context(), msg)
+		sts, verified, err := verifyMessage(t, verifierRole, msg)
 
 		// A hello with no Region key decodes to an empty Region, and no other
 		// Region outside the allowlist decodes.
@@ -94,6 +92,49 @@ func FuzzVerifyHello(f *testing.F) {
 
 		sts.CheckVerified(t, msg, verified)
 	})
+}
+
+// verifyHello reads hello and verifies it against a stub STS that accepts
+// every request.
+func verifyHello(tb testing.TB, role sources.Role, hello []byte) (*testutils.StubSTS, *gcisigner.VerifiedMessage, error) {
+	tb.Helper()
+
+	msg, err := readHello(bytes.NewReader(hello))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return verifyMessage(tb, role, msg)
+}
+
+// verifyMessage verifies msg, accepting callers of role, against a stub STS
+// that accepts every request, and returns the stub.
+func verifyMessage(
+	tb testing.TB, role sources.Role, msg *gcisigner.UnverifiedMessage,
+) (*testutils.StubSTS, *gcisigner.VerifiedMessage, error) {
+	tb.Helper()
+
+	sts := &testutils.StubSTS{CallerIdentity: awsapi.GetCallerIdentityResult{
+		Arn:     "arn:aws:sts::1234567890:assumed-role/ClientRole/session",
+		Account: "1234567890",
+	}}
+	v := gcisigner.NewVerifier(source_verifiers.MatchesAny([]sources.Role{role}), sts)
+
+	verified, err := v.Verify(tb.Context(), msg)
+
+	return sts, verified, err
+}
+
+// mustReplace returns s with old replaced by replacement once, and fails tb
+// if s does not contain old.
+func mustReplace(tb testing.TB, s, old, replacement string) string {
+	tb.Helper()
+
+	if !strings.Contains(s, old) {
+		tb.Fatalf("seed %q does not contain %q", s, old)
+	}
+
+	return strings.Replace(s, old, replacement, 1)
 }
 
 // signedHello returns a hello as the SigV4 signer writes it, so its Body
