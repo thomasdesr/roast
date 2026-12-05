@@ -3,6 +3,7 @@ package roast
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"sync"
 	"time"
@@ -28,6 +29,10 @@ type Conn struct {
 
 func (c *Conn) HandshakeContext(ctx context.Context) error {
 	c.handshake.Do(func() {
+		// sync.Once counts a panicking func as done, so the handshake is a
+		// failure until it returns a TLS conn.
+		c.handshakeErr = errHandshakeIncomplete
+
 		// Swap out our "Conn" for a TLS conn
 		conn, peer, err := c.handshakeFunc(ctx, c.conn())
 		if err != nil {
@@ -40,11 +45,13 @@ func (c *Conn) HandshakeContext(ctx context.Context) error {
 		c.Conn = conn
 		c.mu.Unlock()
 
-		c.Peer = peer
+		c.Peer, c.handshakeErr = peer, nil
 	})
 
 	return c.handshakeErr
 }
+
+var errHandshakeIncomplete = errors.New("failed to complete the roast handshake")
 
 func (c *Conn) Read(b []byte) (int, error) {
 	if err := c.HandshakeContext(context.Background()); err != nil {
