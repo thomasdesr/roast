@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"net"
+	"os"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -81,16 +82,19 @@ func (l *Listener) Accept() (net.Conn, error) {
 }
 
 func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error) {
-	// Enforce the handshake timeout
-	c.SetDeadline(time.Now().Add(l.handshakeTimeout))
-	defer c.SetDeadline(time.Time{})
+	// Enforce the handshake timeout by closing c, as crypto/tls does for an
+	// ended context. c's deadlines belong to the caller, who can set them on
+	// the Conn from Accept while this runs. The timeout reports
+	// os.ErrDeadlineExceeded, as the dialer's deadline-based timeout does.
+	ctx, cancel := context.WithTimeoutCause(ctx, l.handshakeTimeout, os.ErrDeadlineExceeded)
+	defer cancel()
 
 	stop := closeOnCancel(ctx, c)
 	tlsConf, peerMetadata, err := serverHandshake(ctx, c, l.Signer, l.Verifier)
 
 	// An ended ctx wins even if the hello completed: c may already be closed.
 	if !stop() {
-		return nil, nil, errorutil.Wrap(ctx.Err(), "hello exchange interrupted")
+		return nil, nil, errorutil.Wrap(context.Cause(ctx), "hello exchange interrupted")
 	}
 
 	if err != nil {
@@ -100,6 +104,11 @@ func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn
 	tlsConn := tls.Server(c, tlsConf)
 
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		// tls.Conn reports an ended ctx as ctx.Err(), which drops the cause.
+		if ctx.Err() != nil {
+			err = context.Cause(ctx)
+		}
+
 		return nil, nil, errorutil.Wrap(err, "failed to complete a tls handshake")
 	}
 
