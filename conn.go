@@ -97,20 +97,17 @@ func (c *Conn) RemoteAddr() net.Addr {
 	return c.current().RemoteAddr()
 }
 
-// SetDeadline sets the read and write deadlines on the underlying conn. A
-// deadline set while the handshake runs applies to the handshake too.
+// SetDeadline sets the read and write deadlines on the underlying conn.
 func (c *Conn) SetDeadline(t time.Time) error {
 	return c.current().SetDeadline(t)
 }
 
-// SetReadDeadline sets the read deadline on the underlying conn. A deadline
-// set while the handshake runs applies to the handshake too.
+// SetReadDeadline sets the read deadline on the underlying conn.
 func (c *Conn) SetReadDeadline(t time.Time) error {
 	return c.current().SetReadDeadline(t)
 }
 
-// SetWriteDeadline sets the write deadline on the underlying conn. A deadline
-// set while the handshake runs applies to the handshake too.
+// SetWriteDeadline sets the write deadline on the underlying conn.
 func (c *Conn) SetWriteDeadline(t time.Time) error {
 	return c.current().SetWriteDeadline(t)
 }
