@@ -3,9 +3,11 @@ package roast_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,7 +93,55 @@ func TestHandshakeTimeoutNamesStalledStep(t *testing.T) {
 			if errors.Is(err, net.ErrClosed) {
 				t.Errorf("handshake error = %q, want the timeout rather than the closed conn", err)
 			}
+
+			// net.Pipe refuses a deadline once either end is closed, which is
+			// what this checks for; its reads then reach EOF at once.
+			if err := peer.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil && !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatal(err)
+			}
+
+			if _, err := io.Copy(io.Discard, peer); err != nil {
+				t.Errorf("peer reading to EOF after the timeout: %v, want the server to have closed the conn", err)
+			}
 		})
+	}
+}
+
+// TestUpgradeServerConnReportsCallerCancelDuringTLS checks that a caller
+// cancelling its context while the TLS handshake stalls gets the
+// cancellation, not the handshake timeout.
+func TestUpgradeServerConnReportsCallerCancelDuringTLS(t *testing.T) {
+	l, d := localValidListenerAndDialer(t)
+	setHandshakeTimeout(t, l, time.Minute)
+
+	hello := captureClientHello(t, d)
+
+	raw, peer := testutils.ConnPipe(t)
+	defer peer.Close()
+
+	server := &readAfterWriteConn{Conn: raw, reads: make(chan struct{}, 1)}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go func() {
+		if _, err := peer.Write(hello); err != nil {
+			return
+		}
+
+		// Cancel once the TLS handshake is reading, which the peer never
+		// answers.
+		<-server.reads
+		cancel()
+	}()
+
+	err := upgradeWithin(ctx, t, l, server, 10*time.Second)
+	if !errors.Is(err, context.Canceled) || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("handshake error = %v, want context.Canceled and not the handshake timeout", err)
+	}
+
+	if err != nil && !strings.Contains(err.Error(), "tls handshake") {
+		t.Errorf("handshake error = %q, want it from the TLS handshake", err)
 	}
 }
 
@@ -163,6 +213,33 @@ func TestUpgradeServerConnReportsCallerContextEnd(t *testing.T) {
 			}
 		})
 	}
+}
+
+// readAfterWriteConn sends on reads, without blocking, each time a Read
+// starts after the first Write. On the server's side of a handshake that is
+// the first read of TLS: the server writes nothing before its hello.
+type readAfterWriteConn struct {
+	net.Conn
+
+	wrote atomic.Bool
+	reads chan struct{}
+}
+
+func (c *readAfterWriteConn) Write(b []byte) (int, error) {
+	c.wrote.Store(true)
+
+	return c.Conn.Write(b)
+}
+
+func (c *readAfterWriteConn) Read(b []byte) (int, error) {
+	if c.wrote.Load() {
+		select {
+		case c.reads <- struct{}{}:
+		default:
+		}
+	}
+
+	return c.Conn.Read(b)
 }
 
 // helloCanceled is the error for a hello ended by a cancelled caller context.

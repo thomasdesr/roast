@@ -93,8 +93,15 @@ func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn
 	stop := closeOnCancel(ctx, c)
 	tlsConf, peerMetadata, err := serverHandshake(ctx, c, l.Signer, l.Verifier)
 
-	// An ended ctx wins even if the hello completed: c may already be closed.
-	if !stop() {
+	// An ended ctx wins even if the hello completed. stop's result cannot say
+	// whether it ended: a step waiting on ctx, such as the signer or verifier,
+	// can return before closeOnCancel runs, so c is closed here too, and a
+	// second Close only returns an error.
+	stop()
+
+	if ctx.Err() != nil {
+		_ = c.Close()
+
 		if errors.Is(context.Cause(ctx), errHandshakeTimeout) {
 			return nil, nil, errorutil.Wrap(helloTimeout(err), "failed to complete a roast handshake")
 		}
