@@ -92,7 +92,9 @@ func (s *StubSTS) CheckVerified(tb testing.TB, msg *gcisigner.UnverifiedMessage,
 		tb.Errorf("verified caller %+v, but STS answered %+v", verified.CallerIdentity, s.CallerIdentity)
 	}
 
-	if verified.Raw != (*gcisigner.SignedMessage)(msg) {
-		tb.Errorf("verified message's Raw is %p, want the hello %p", verified.Raw, msg)
+	if raw := verified.Raw; raw == nil || !bytes.Equal(raw.Body, msg.Body) || !bytes.Equal(raw.Mask, msg.Mask) ||
+		raw.Region != msg.Region || raw.AmzAuthorization != msg.AmzAuthorization ||
+		raw.XAmzSecurityToken != msg.XAmzSecurityToken || raw.XAmzDate != msg.XAmzDate {
+		tb.Errorf("verified message's Raw is %+v, want the hello %+v", raw, msg)
 	}
 }
