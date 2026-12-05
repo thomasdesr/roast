@@ -19,6 +19,8 @@ func FuzzMatchesAny(f *testing.F) {
 	for _, callerARN := range []string{
 		"arn:aws:sts::1234567890:assumed-role/AllowedRole/session",
 		"arn:aws:sts::1234567890:assumed-role/AllowedRole/session/extra",
+		"arn:aws:sts::1234567890:federated-user/AllowedRole/session",
+		"arn:aws:sts::1234567890:/AllowedRole/0",
 		"arn:aws:sts::1234567890:assumed-role/AllowedRole/",
 		"arn:aws:sts::1234567890:assumed-role/AllowedRole",
 		"arn:aws:sts::1234567890:assumed-role//session",
