@@ -87,27 +87,5 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 }
 
 func (d *Dialer) UpgradeClientConn(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error) {
-	// Enforce the handshake timeout
-	c.SetDeadline(time.Now().Add(d.handshakeTimeout))
-	defer c.SetDeadline(time.Time{})
-
-	stop := closeOnCancel(ctx, c)
-	tlsConf, peerMetadata, err := clientHandshake(ctx, c, d.Signer, d.Verifier)
-
-	// An ended ctx wins even if the hello completed: c may already be closed.
-	if !stop() {
-		return nil, nil, errorutil.Wrap(ctx.Err(), "hello exchange interrupted")
-	}
-
-	if err != nil {
-		return nil, nil, errorutil.Wrap(err, "failed to complete a roast handshake")
-	}
-
-	tlsConn := tls.Client(c, tlsConf)
-
-	if err := tlsConn.HandshakeContext(ctx); err != nil {
-		return nil, nil, errorutil.Wrap(err, "failed to complete a tls handshake")
-	}
-
-	return tlsConn, peerMetadata, nil
+	return upgradeConn(ctx, c, d.handshakeTimeout, d.Signer, d.Verifier, clientHandshake, tls.Client)
 }
