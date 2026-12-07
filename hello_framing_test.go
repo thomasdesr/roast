@@ -24,6 +24,8 @@ import (
 // json.Decoder buffer ends exactly at the hello's closing brace, and that each
 // side writes its TLS records straight after its hello.
 func TestHandshakeAtExactHelloSizes(t *testing.T) {
+	t.Parallel()
+
 	sizes := []int{
 		16_383, 16_384, 16_385,
 		32_767, 32_768, 32_769,
@@ -35,6 +37,8 @@ func TestHandshakeAtExactHelloSizes(t *testing.T) {
 	for _, padded := range []string{clientSide, serverSide} {
 		for _, size := range sizes {
 			t.Run(padded+"/"+strconv.Itoa(size), func(t *testing.T) {
+				t.Parallel()
+
 				l, d := validListenerAndDialer(t, nil, nil)
 				client, server := queuedPipe(t)
 

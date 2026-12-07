@@ -17,6 +17,8 @@ import (
 // either side. The handshake runs under context.Background(), so the timeout
 // is the only thing that can end it.
 func TestSilentPeerCannotHoldHandshakeOpen(t *testing.T) {
+	t.Parallel()
+
 	// stuckAfter is far longer than timeout, so a slow machine cannot fail
 	// the test.
 	const timeout, stuckAfter = 100 * time.Millisecond, 5 * time.Second
@@ -26,6 +28,8 @@ func TestSilentPeerCannotHoldHandshakeOpen(t *testing.T) {
 		"Dialer":   startDialedHandshake,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			handshake, hangUp := start(t, timeout)
 
 			done := make(chan error, 1)

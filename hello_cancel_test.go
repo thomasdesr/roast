@@ -18,6 +18,8 @@ import (
 // TestHelloStopsWhenContextEnds checks that ending the context interrupts a
 // hello exchange whose peer never answers, well before the handshake timeout.
 func TestHelloStopsWhenContextEnds(t *testing.T) {
+	t.Parallel()
+
 	const (
 		handshakeTimeout = time.Minute
 		returnWithin     = 5 * time.Second
@@ -72,6 +74,8 @@ func TestHelloStopsWhenContextEnds(t *testing.T) {
 	for side, newUpgrade := range upgrades {
 		for ending, tc := range endings {
 			t.Run(side+"/"+ending, func(t *testing.T) {
+				t.Parallel()
+
 				upgrade := newUpgrade(t)
 				conn := silentPeerConn(t)
 
@@ -127,6 +131,8 @@ func silentPeerConn(t *testing.T) net.Conn {
 // TestConnSurvivesCancelAfterHandshake checks that ending the context after a
 // successful handshake leaves the conn usable on both sides.
 func TestConnSurvivesCancelAfterHandshake(t *testing.T) {
+	t.Parallel()
+
 	l, d := localValidListenerAndDialer(t)
 
 	testCtx, testCancel := context.WithTimeout(context.Background(), 10*time.Second)

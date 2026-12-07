@@ -48,6 +48,8 @@ func TestAcceptedConnKeepsDeadlineSetDuringHandshake(t *testing.T) {
 // an accepted conn stops a handshake waiting on a peer that never sends its
 // hello, well before the handshake timeout.
 func TestAcceptedConnDeadlineInterruptsHandshake(t *testing.T) {
+	t.Parallel()
+
 	l, _ := localValidListenerAndDialer(t)
 	setHandshakeTimeout(t, l, time.Minute)
 
