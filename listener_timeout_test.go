@@ -149,7 +149,54 @@ func TestUpgradeServerConnReportsCallerCancelDuringTLS(t *testing.T) {
 // by the caller's context, before the handshake timeout, reports that
 // context's error and not the timeout's.
 func TestUpgradeServerConnReportsCallerContextEnd(t *testing.T) {
-	for _, tt := range callerContextEndings {
+	tests := []struct {
+		name string
+		ctx  func() (context.Context, context.CancelFunc)
+		want string
+	}{
+		{
+			name: "cancelled",
+			ctx: func() (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancel(context.Background())
+				time.AfterFunc(50*time.Millisecond, cancel)
+
+				return ctx, cancel
+			},
+			want: helloCanceled,
+		},
+		{
+			name: "cancelled with a cause",
+			ctx: func() (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancelCause(context.Background())
+
+				time.AfterFunc(50*time.Millisecond, func() { cancel(errCallerGaveUp) })
+
+				return ctx, func() { cancel(nil) }
+			},
+			want: helloCanceled,
+		},
+		{
+			// The cause the listener's own timeout reports with.
+			name: "cancelled with os.ErrDeadlineExceeded",
+			ctx: func() (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancelCause(context.Background())
+
+				time.AfterFunc(50*time.Millisecond, func() { cancel(os.ErrDeadlineExceeded) })
+
+				return ctx, func() { cancel(nil) }
+			},
+			want: helloCanceled,
+		},
+		{
+			name: "deadline",
+			ctx: func() (context.Context, context.CancelFunc) {
+				return context.WithTimeout(context.Background(), 50*time.Millisecond)
+			},
+			want: "hello exchange interrupted: context deadline exceeded",
+		},
+	}
+
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			l, _ := localValidListenerAndDialer(t)
 			setHandshakeTimeout(t, l, time.Minute)
@@ -166,56 +213,6 @@ func TestUpgradeServerConnReportsCallerContextEnd(t *testing.T) {
 			}
 		})
 	}
-}
-
-// callerContextEndings are caller contexts that end a handshake waiting on a
-// silent peer well before its timeout, each with the error the handshake
-// reports for it.
-var callerContextEndings = []struct {
-	name string
-	ctx  func() (context.Context, context.CancelFunc)
-	want string
-}{
-	{
-		name: "cancelled",
-		ctx: func() (context.Context, context.CancelFunc) {
-			ctx, cancel := context.WithCancel(context.Background())
-			time.AfterFunc(50*time.Millisecond, cancel)
-
-			return ctx, cancel
-		},
-		want: helloCanceled,
-	},
-	{
-		name: "cancelled with a cause",
-		ctx: func() (context.Context, context.CancelFunc) {
-			ctx, cancel := context.WithCancelCause(context.Background())
-
-			time.AfterFunc(50*time.Millisecond, func() { cancel(errCallerGaveUp) })
-
-			return ctx, func() { cancel(nil) }
-		},
-		want: helloCanceled,
-	},
-	{
-		// The cause the handshake's own timeout reports with.
-		name: "cancelled with os.ErrDeadlineExceeded",
-		ctx: func() (context.Context, context.CancelFunc) {
-			ctx, cancel := context.WithCancelCause(context.Background())
-
-			time.AfterFunc(50*time.Millisecond, func() { cancel(os.ErrDeadlineExceeded) })
-
-			return ctx, func() { cancel(nil) }
-		},
-		want: helloCanceled,
-	},
-	{
-		name: "deadline",
-		ctx: func() (context.Context, context.CancelFunc) {
-			return context.WithTimeout(context.Background(), 50*time.Millisecond)
-		},
-		want: "hello exchange interrupted: context deadline exceeded",
-	},
 }
 
 // readAfterWriteConn sends on reads, without blocking, each time a Read

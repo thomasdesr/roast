@@ -8,86 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"strings"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 
 	"github.com/thomasdesr/roast/gcisigner"
 	"github.com/thomasdesr/roast/internal/errorutil"
 )
-
-// upgradeConn runs one side's hello on c, then a TLS handshake on c with the
-// config the hello returns, all within timeout.
-//
-// It enforces the timeout by closing c when it passes, as crypto/tls does for
-// an ended context, so that c's deadlines stay the caller's: the caller can
-// set them while this runs.
-func upgradeConn(
-	ctx context.Context,
-	c net.Conn,
-	timeout time.Duration,
-	signer gcisigner.Signer,
-	verifier gcisigner.Verifier,
-	hello func(context.Context, net.Conn, gcisigner.Signer, gcisigner.Verifier) (*tls.Config, *PeerMetadata, error),
-	newTLS func(net.Conn, *tls.Config) *tls.Conn,
-) (*tls.Conn, *PeerMetadata, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, timeout, errHandshakeTimeout)
-	defer cancel()
-
-	stop := closeOnCancel(ctx, c)
-	tlsConf, peerMetadata, err := hello(ctx, c, signer, verifier)
-
-	// An ended ctx wins even if the hello completed. stop's result cannot say
-	// whether it ended: a step waiting on ctx, such as the signer or verifier,
-	// can return before closeOnCancel runs, so c is closed here too, and a
-	// second Close only returns an error.
-	stop()
-
-	if ctx.Err() != nil {
-		_ = c.Close()
-
-		if errors.Is(context.Cause(ctx), errHandshakeTimeout) {
-			return nil, nil, errorutil.Wrap(helloTimeout(err), "failed to complete a roast handshake")
-		}
-
-		return nil, nil, errorutil.Wrap(ctx.Err(), "hello exchange interrupted")
-	}
-
-	if err != nil {
-		return nil, nil, errorutil.Wrap(err, "failed to complete a roast handshake")
-	}
-
-	tlsConn := newTLS(c, tlsConf)
-
-	if err := tlsConn.HandshakeContext(ctx); err != nil {
-		// tls.Conn reports an ended ctx as ctx.Err(), which drops the cause.
-		if errors.Is(context.Cause(ctx), errHandshakeTimeout) {
-			err = errHandshakeTimeout
-		}
-
-		return nil, nil, errorutil.Wrap(err, "failed to complete a tls handshake")
-	}
-
-	return tlsConn, peerMetadata, nil
-}
-
-// errHandshakeTimeout is the cause of a handshake the listener's or dialer's
-// own timeout ended. It wraps os.ErrDeadlineExceeded in a value of its own, so
-// the handshake can tell its timeout apart from a cause the caller's context
-// carries.
-var errHandshakeTimeout = fmt.Errorf("%w", os.ErrDeadlineExceeded)
-
-// helloTimeout reports a hello the handshake timeout ended, naming the step
-// that was waiting when the hello's error says which.
-func helloTimeout(err error) error {
-	if step, ok := errors.AsType[*helloStepError](err); ok {
-		return errorutil.Wrap(errHandshakeTimeout, step.step)
-	}
-
-	return errHandshakeTimeout
-}
 
 func clientHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer, verifier gcisigner.Verifier) (*tls.Config, *PeerMetadata, error) {
 	remoteHost := peerHost(conn.RemoteAddr().String())
