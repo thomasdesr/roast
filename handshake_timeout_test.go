@@ -3,13 +3,14 @@ package roast_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	roast "github.com/thomasdesr/roast"
-	"github.com/thomasdesr/roast/internal/testutils"
 )
 
 // TestSilentPeerCannotHoldHandshakeOpen checks that a handshake with a peer
@@ -19,110 +20,61 @@ import (
 func TestSilentPeerCannotHoldHandshakeOpen(t *testing.T) {
 	t.Parallel()
 
-	// stuckAfter is far longer than timeout, so a slow machine cannot fail
-	// the test.
-	const timeout, stuckAfter = 100 * time.Millisecond, 5 * time.Second
+	const timeout = time.Second
 
-	for name, start := range map[string]func(t *testing.T, timeout time.Duration) (handshake func() error, hangUp func()){
-		"Listener": startAcceptedHandshake,
-		"Dialer":   startDialedHandshake,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	t.Run("Listener", func(t *testing.T) {
+		t.Parallel()
 
-			handshake, hangUp := start(t, timeout)
+		l, _ := validListenerAndDialer(t, nil, nil)
+		setHandshakeTimeout(t, l, timeout)
 
-			done := make(chan error, 1)
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
 
-			go func() { done <- handshake() }()
+			accepted, silent := acceptPipe(t, l)
+			defer silent.Close()
 
-			select {
-			case err := <-done:
-				if !errors.Is(err, os.ErrDeadlineExceeded) {
-					t.Errorf("%s handshake with a silent peer ended with %v, want the %v handshake timeout's deadline exceeded",
-						name, err, timeout)
-				}
-			case <-time.After(stuckAfter):
-				t.Errorf("%s handshake with a silent peer still open after %v, with a %v handshake timeout", name, stuckAfter, timeout)
-				hangUp()
-				<-done
+			if _, err := io.Copy(io.Discard, silent); err != nil {
+				t.Errorf("silent peer reading to EOF: %v, want the timeout to have closed the conn", err)
+			}
+
+			if elapsed := time.Since(start); elapsed != timeout {
+				t.Errorf("Listener closed the conn after %v, want the %v handshake timeout", elapsed, timeout)
+			}
+
+			if err := accepted.HandshakeContext(context.Background()); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Errorf("Listener handshake with a silent peer ended with %v, want the %v handshake timeout's deadline exceeded", err, timeout)
 			}
 		})
-	}
-}
+	})
 
-// startAcceptedHandshake returns the handshake of a conn a roast listener
-// accepted from a silent peer, and a func that hangs the peer up.
-func startAcceptedHandshake(t *testing.T, timeout time.Duration) (handshake func() error, hangUp func()) {
-	t.Helper()
+	t.Run("Dialer", func(t *testing.T) {
+		t.Parallel()
 
-	listener, dial := testutils.ListenerDialer(t)
-	t.Cleanup(func() { listener.Close() })
-
-	rl, _ := validListenerAndDialer(t, listener, dial)
-	if err := roast.WithHandshakeTimeout[roast.Listener](timeout)(rl); err != nil {
-		t.Fatal(err)
-	}
-
-	silent, err := dial(context.Background(), "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	hangUp = func() { silent.Close() }
-	t.Cleanup(hangUp)
-
-	accepted, err := rl.Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { accepted.Close() })
-
-	conn, ok := accepted.(*roast.Conn)
-	if !ok {
-		t.Fatalf("Accept returned a %T, want a *roast.Conn", accepted)
-	}
-
-	return func() error { return conn.HandshakeContext(context.Background()) }, hangUp
-}
-
-// startDialedHandshake returns the handshake of a roast dial to a silent
-// peer, and a func that hangs the peer up.
-func startDialedHandshake(t *testing.T, timeout time.Duration) (handshake func() error, hangUp func()) {
-	t.Helper()
-
-	listener, dial := testutils.ListenerDialer(t)
-
-	_, rd := validListenerAndDialer(t, listener, dial)
-	if err := roast.WithHandshakeTimeout[roast.Dialer](timeout)(rd); err != nil {
-		t.Fatal(err)
-	}
-
-	// The silent peer accepts the dial on the plain listener and never
-	// writes.
-	silent := make(chan net.Conn, 1)
-
-	go func() {
-		defer close(silent)
-
-		if c, err := listener.Accept(); err == nil {
-			silent <- c
+		_, d := validListenerAndDialer(t, nil, nil)
+		if err := roast.WithHandshakeTimeout[roast.Dialer](timeout)(d); err != nil {
+			t.Fatal(err)
 		}
-	}()
 
-	hangUp = func() {
-		listener.Close()
+		synctest.Test(t, func(t *testing.T) {
+			client, silent := net.Pipe()
+			defer silent.Close()
 
-		for c := range silent {
-			c.Close()
-		}
-	}
-	t.Cleanup(hangUp)
+			d.Dialer = func(context.Context, string, string) (net.Conn, error) { return client, nil }
 
-	return func() error {
-		_, err := rd.DialContext(context.Background(), "", "")
+			// The silent peer reads the client's hello and never answers.
+			go io.Copy(io.Discard, silent)
 
-		return err
-	}, hangUp
+			start := time.Now()
+			_, err := d.DialContext(context.Background(), "", "")
+
+			if elapsed := time.Since(start); elapsed != timeout {
+				t.Errorf("Dialer handshake with a silent peer ended after %v, want the %v handshake timeout", elapsed, timeout)
+			}
+
+			if !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Errorf("Dialer handshake with a silent peer ended with %v, want the %v handshake timeout's deadline exceeded", err, timeout)
+			}
+		})
+	})
 }

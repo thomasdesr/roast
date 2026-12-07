@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -20,10 +21,7 @@ import (
 func TestHelloStopsWhenContextEnds(t *testing.T) {
 	t.Parallel()
 
-	const (
-		handshakeTimeout = time.Minute
-		returnWithin     = 5 * time.Second
-	)
+	const handshakeTimeout = time.Minute
 
 	type upgradeFunc func(context.Context, net.Conn) (*tls.Conn, *roast.PeerMetadata, error)
 
@@ -57,7 +55,7 @@ func TestHelloStopsWhenContextEnds(t *testing.T) {
 		"canceled": {
 			ctx: func() (context.Context, context.CancelFunc) {
 				ctx, cancel := context.WithCancel(context.Background())
-				time.AfterFunc(50*time.Millisecond, cancel)
+				time.AfterFunc(time.Second, cancel)
 
 				return ctx, cancel
 			},
@@ -65,7 +63,7 @@ func TestHelloStopsWhenContextEnds(t *testing.T) {
 		},
 		"deadline": {
 			ctx: func() (context.Context, context.CancelFunc) {
-				return context.WithTimeout(context.Background(), 50*time.Millisecond)
+				return context.WithTimeout(context.Background(), time.Second)
 			},
 			want: context.DeadlineExceeded,
 		},
@@ -77,28 +75,24 @@ func TestHelloStopsWhenContextEnds(t *testing.T) {
 				t.Parallel()
 
 				upgrade := newUpgrade(t)
-				conn := silentPeerConn(t)
 
-				ctx, cancel := tc.ctx()
-				defer cancel()
+				synctest.Test(t, func(t *testing.T) {
+					conn := silentPeerConn(t)
 
-				errc := make(chan error, 1)
+					ctx, cancel := tc.ctx()
+					defer cancel()
 
-				go func() {
+					start := time.Now()
 					_, _, err := upgrade(ctx, conn)
-					errc <- err
-				}()
 
-				select {
-				case err := <-errc:
+					if elapsed := time.Since(start); elapsed != time.Second {
+						t.Errorf("handshake ended after %v, want it to end with the context after 1s", elapsed)
+					}
+
 					if !errors.Is(err, tc.want) {
 						t.Errorf("expected an error matching %v, got: %v", tc.want, err)
 					}
-				case <-time.After(returnWithin):
-					t.Errorf("handshake still blocked %v after the context ended", returnWithin)
-					conn.Close()
-					<-errc
-				}
+				})
 			})
 		}
 	}

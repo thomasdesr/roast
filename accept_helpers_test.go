@@ -32,6 +32,40 @@ func acceptFromRawDial(t *testing.T, l *roast.Listener) (*roast.Conn, net.Conn) 
 	return rc, raw
 }
 
+// acceptPipe makes l accept one end of a net.Pipe, for a test in a synctest
+// bubble, and returns the accepted conn and the peer's end.
+//
+// Accept starts the handshake in the background, and HandshakeContext waits
+// for it on a mutex, which a bubble does not count as blocked: call it only
+// once the background handshake is done, or the bubble's clock stops.
+func acceptPipe(t *testing.T, l *roast.Listener) (*roast.Conn, net.Conn) {
+	t.Helper()
+
+	server, peer := net.Pipe()
+	l.Listener = pipeListener{conn: server}
+
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rc, ok := c.(*roast.Conn)
+	if !ok {
+		t.Fatalf("Accept returned a %T, want a *roast.Conn", c)
+	}
+
+	return rc, peer
+}
+
+// pipeListener accepts conn; its other methods are unset.
+type pipeListener struct {
+	net.Listener
+
+	conn net.Conn
+}
+
+func (l pipeListener) Accept() (net.Conn, error) { return l.conn, nil }
+
 // clientHandshake is a roast client handshake running in its own goroutine;
 // done closes when it returns.
 type clientHandshake struct {
