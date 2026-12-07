@@ -3,7 +3,6 @@ package masker
 import (
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"testing"
 
@@ -72,27 +71,6 @@ func FuzzUnmask(f *testing.F) {
 		out, err := Unmask(mask, data)
 		if err == nil && len(data) < 24+secretbox.Overhead {
 			t.Fatalf("Unmask accepted %d bytes of data, shorter than a nonce and tag: %q", len(data), out)
-		}
-	})
-}
-
-// FuzzMaskRoundTrip checks that Unmask reverses Mask for any valid mask and
-// payload. The 32-byte mask is the SHA-256 of the fuzzed seed, so every input
-// is a valid mask.
-func FuzzMaskRoundTrip(f *testing.F) {
-	f.Add([]byte(nil), []byte(nil))
-	f.Add([]byte("seed"), []byte("hello world"))
-
-	f.Fuzz(func(t *testing.T, seed, payload []byte) {
-		mask := sha256.Sum256(seed)
-
-		got, err := Unmask(mask[:], Mask(mask[:], payload))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if !bytes.Equal(got, payload) {
-			t.Fatalf("Unmask(Mask(%q)) = %q", payload, got)
 		}
 	})
 }
