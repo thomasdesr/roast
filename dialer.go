@@ -87,6 +87,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	return c, nil
 }
 
+//nolint:dupl // Kept parallel to UpgradeServerConn by design: each side reads whole on its own.
 func (d *Dialer) UpgradeClientConn(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error) {
 	// Enforce the handshake timeout by closing c when it passes, as crypto/tls
 	// does for an ended context, so that c's deadlines stay the caller's.
