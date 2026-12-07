@@ -22,6 +22,8 @@ import (
 // roast's own config with only CurvePreferences changed, so it holds a valid,
 // trusted certificate and the group is the only difference from the control.
 func TestClassicalKeyExchangeIsRejected(t *testing.T) {
+	t.Parallel()
+
 	classical := []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
 
 	tests := []struct {
@@ -46,6 +48,8 @@ func TestClassicalKeyExchangeIsRejected(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			serverConf, clientConf := roastConfigPair(t)
 			if tt.server != nil {
 				tt.server(serverConf)
@@ -84,6 +88,8 @@ func TestClassicalKeyExchangeIsRejected(t *testing.T) {
 // control is the same peer allowed TLS 1.3, so the version is the only
 // difference.
 func TestTLS12PeerIsRejected(t *testing.T) {
+	t.Parallel()
+
 	const host = "127.0.0.1"
 
 	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -112,6 +118,8 @@ func TestTLS12PeerIsRejected(t *testing.T) {
 		{name: "TLS 1.2 peer", maxVersion: tls.VersionTLS12, wantFail: true},
 	} {
 		t.Run(peer.name+", peer is client", func(t *testing.T) {
+			t.Parallel()
+
 			roastCA, err := makeLocalCA()
 			if err != nil {
 				t.Fatal(err)
@@ -130,6 +138,8 @@ func TestTLS12PeerIsRejected(t *testing.T) {
 		})
 
 		t.Run(peer.name+", peer is server", func(t *testing.T) {
+			t.Parallel()
+
 			roastCA, err := makeLocalCA()
 			if err != nil {
 				t.Fatal(err)
@@ -173,6 +183,8 @@ func checkTLS12Rejected(t *testing.T, side string, res handshakeResult, wantFail
 // it is trusted; the certificate algorithm is the only difference from the
 // control.
 func TestPeerCertificateAlgorithm(t *testing.T) {
+	t.Parallel()
+
 	mldsa44 := func(t *testing.T) crypto.Signer {
 		t.Helper()
 
@@ -205,6 +217,8 @@ func TestPeerCertificateAlgorithm(t *testing.T) {
 
 	for _, peer := range peers {
 		t.Run(peer.name+", peer is client", func(t *testing.T) {
+			t.Parallel()
+
 			const host = "127.0.0.1"
 
 			roastCA, err := makeLocalCA()
@@ -227,6 +241,8 @@ func TestPeerCertificateAlgorithm(t *testing.T) {
 		})
 
 		t.Run(peer.name+", peer is server", func(t *testing.T) {
+			t.Parallel()
+
 			const host = "127.0.0.1"
 
 			roastCA, err := makeLocalCA()
