@@ -36,11 +36,11 @@ func clientHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 
 		signedCH, err := signer.Sign(ctx, ch)
 		if err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to sign client hello")
+			return nil, nil, &helloStepError{step: "failed to sign client hello", err: err}
 		}
 
 		if err := writeHello(conn, signedCH); err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to write client handshake")
+			return nil, nil, &helloStepError{step: "failed to write client handshake", err: err}
 		}
 	}
 
@@ -52,12 +52,12 @@ func clientHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	{
 		signedResponse, err := readHello(conn)
 		if err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to read server handshake")
+			return nil, nil, &helloStepError{step: "failed to read server handshake", err: err}
 		}
 
 		verifiedResponse, err := verifier.Verify(ctx, signedResponse)
 		if err != nil {
-			return nil, nil, errorutil.Wrap(err, "failed to verify server hello")
+			return nil, nil, &helloStepError{step: "failed to verify server hello", err: err}
 		}
 
 		if err := json.Unmarshal(verifiedResponse.Payload, &sh); err != nil {
@@ -164,10 +164,10 @@ func serverHandshake(ctx context.Context, conn net.Conn, signer gcisigner.Signer
 	return tlsConfig, &peer, nil
 }
 
-// helloStepError is the error from a step of the server's hello that waits on
-// the peer, the signer or the verifier. When the listener's handshake timeout
-// ends such a step, the step's own error is only the closed conn or the ended
-// context, so the listener reports the step with the timeout instead.
+// helloStepError is the error from a step of either side's hello that waits on
+// the peer, the signer or the verifier. When the handshake timeout ends such a
+// step, the step's own error is only the closed conn or the ended context, so
+// the handshake reports the step with the timeout instead.
 type helloStepError struct {
 	step string
 	err  error

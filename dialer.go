@@ -3,6 +3,7 @@ package roast
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"time"
 
@@ -86,16 +87,29 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	return c, nil
 }
 
+//nolint:dupl // Kept parallel to UpgradeServerConn by design: each side reads whole on its own.
 func (d *Dialer) UpgradeClientConn(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error) {
-	// Enforce the handshake timeout
-	c.SetDeadline(time.Now().Add(d.handshakeTimeout))
-	defer c.SetDeadline(time.Time{})
+	// Enforce the handshake timeout by closing c when it passes, as crypto/tls
+	// does for an ended context, so that c's deadlines stay the caller's.
+	ctx, cancel := context.WithTimeoutCause(ctx, d.handshakeTimeout, errHandshakeTimeout)
+	defer cancel()
 
 	stop := closeOnCancel(ctx, c)
 	tlsConf, peerMetadata, err := clientHandshake(ctx, c, d.Signer, d.Verifier)
 
-	// An ended ctx wins even if the hello completed: c may already be closed.
-	if !stop() {
+	// An ended ctx wins even if the hello completed. stop's result cannot say
+	// whether it ended: a step waiting on ctx, such as the signer or verifier,
+	// can return before closeOnCancel runs, so c is closed here too, and a
+	// second Close only returns an error.
+	stop()
+
+	if ctx.Err() != nil {
+		_ = c.Close()
+
+		if errors.Is(context.Cause(ctx), errHandshakeTimeout) {
+			return nil, nil, errorutil.Wrap(helloTimeout(err), "failed to complete a roast handshake")
+		}
+
 		return nil, nil, errorutil.Wrap(ctx.Err(), "hello exchange interrupted")
 	}
 
@@ -106,6 +120,11 @@ func (d *Dialer) UpgradeClientConn(ctx context.Context, c net.Conn) (*tls.Conn, 
 	tlsConn := tls.Client(c, tlsConf)
 
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		// tls.Conn reports an ended ctx as ctx.Err(), which drops the cause.
+		if errors.Is(context.Cause(ctx), errHandshakeTimeout) {
+			err = errHandshakeTimeout
+		}
+
 		return nil, nil, errorutil.Wrap(err, "failed to complete a tls handshake")
 	}
 
