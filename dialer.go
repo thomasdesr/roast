@@ -70,7 +70,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	}
 
 	c := &Conn{
-		Conn:          conn,
+		raw:           conn,
 		handshakeFunc: d.UpgradeClientConn,
 	}
 

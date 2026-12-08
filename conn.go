@@ -7,17 +7,16 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Conn is a connection whose roast handshake runs on first use or on
 // HandshakeContext. Read and Write return the handshake error until it has
 // succeeded.
 type Conn struct {
-	// Conn is the connection underneath TLS for the Conn's whole life, never
-	// the *tls.Conn. Reading or writing it directly bypasses TLS: use the
-	// Conn's own Read and Write. The methods that do not need the handshake
-	// (the addresses and deadlines) may be called while it runs.
-	net.Conn
+	// raw is the connection underneath TLS. It is never replaced, so the
+	// address and deadline methods may use it while the handshake runs.
+	raw net.Conn
 
 	Peer *PeerMetadata
 
@@ -29,13 +28,15 @@ type Conn struct {
 	tlsConn atomic.Pointer[tls.Conn]
 }
 
+var _ net.Conn = (*Conn)(nil)
+
 func (c *Conn) HandshakeContext(ctx context.Context) error {
 	c.handshake.Do(func() {
 		// sync.Once counts a panicking func as done, so the handshake is a
 		// failure until it returns a TLS conn.
 		c.handshakeErr = errHandshakeIncomplete
 
-		conn, peer, err := c.handshakeFunc(ctx, c.Conn)
+		conn, peer, err := c.handshakeFunc(ctx, c.raw)
 		if err != nil {
 			c.handshakeErr = err
 
@@ -74,5 +75,20 @@ func (c *Conn) Close() error {
 		return t.Close()
 	}
 
-	return c.Conn.Close()
+	return c.raw.Close()
 }
+
+// LocalAddr returns the local network address.
+func (c *Conn) LocalAddr() net.Addr { return c.raw.LocalAddr() }
+
+// RemoteAddr returns the remote network address.
+func (c *Conn) RemoteAddr() net.Addr { return c.raw.RemoteAddr() }
+
+// SetDeadline sets the read and write deadlines of the connection underneath.
+func (c *Conn) SetDeadline(t time.Time) error { return c.raw.SetDeadline(t) }
+
+// SetReadDeadline sets the read deadline of the connection underneath.
+func (c *Conn) SetReadDeadline(t time.Time) error { return c.raw.SetReadDeadline(t) }
+
+// SetWriteDeadline sets the write deadline of the connection underneath.
+func (c *Conn) SetWriteDeadline(t time.Time) error { return c.raw.SetWriteDeadline(t) }
