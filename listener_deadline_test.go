@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/thomasdesr/roast/internal/testutils"
@@ -69,27 +71,40 @@ func TestAcceptedConnDeadlineInterruptsHandshake(t *testing.T) {
 // timeout ends a handshake whose peer sends a valid hello and then stalls the
 // TLS handshake, with the deadline-exceeded error a silent peer gets.
 func TestAcceptedConnTimesOutStalledTLS(t *testing.T) {
-	l, d := localValidListenerAndDialer(t)
-	setHandshakeTimeout(t, l, 100*time.Millisecond)
+	l, d := validListenerAndDialer(t, nil, nil)
+	setHandshakeTimeout(t, l, time.Second)
 
 	hello := captureClientHello(t, d)
 
-	accepted, peer := acceptFromRawDial(t, l)
-	defer peer.Close()
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
 
-	if _, err := peer.Write(hello); err != nil {
-		t.Fatal(err)
-	}
+		accepted, peer := acceptPipe(t, l)
+		defer peer.Close()
 
-	// Read the server's hello so the server moves on to TLS, then send nothing.
-	var serverHello json.RawMessage
-	if err := json.NewDecoder(peer).Decode(&serverHello); err != nil {
-		t.Fatalf("failed to read the server hello: %v", err)
-	}
+		if _, err := peer.Write(hello); err != nil {
+			t.Fatal(err)
+		}
 
-	if err := handshakeWithin(t, accepted, 10*time.Second); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Errorf("handshake with a peer that stalls TLS = %v, want the handshake timeout's deadline exceeded", err)
-	}
+		// Read the server's hello so the server moves on to TLS, then send
+		// nothing and read until the timeout closes the conn.
+		var serverHello json.RawMessage
+		if err := json.NewDecoder(peer).Decode(&serverHello); err != nil {
+			t.Fatalf("failed to read the server hello: %v", err)
+		}
+
+		if _, err := io.Copy(io.Discard, peer); err != nil {
+			t.Errorf("peer reading to EOF: %v, want the timeout to have closed the conn", err)
+		}
+
+		if elapsed := time.Since(start); elapsed != time.Second {
+			t.Errorf("conn closed after %v, want the 1s handshake timeout", elapsed)
+		}
+
+		if err := accepted.HandshakeContext(context.Background()); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("handshake with a peer that stalls TLS = %v, want the handshake timeout's deadline exceeded", err)
+		}
+	})
 }
 
 // deadlineListener wraps each conn it accepts in a deadlineConn and keeps the
