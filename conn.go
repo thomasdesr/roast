@@ -6,9 +6,16 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 )
 
+// Conn is a connection whose roast handshake runs on first use or on
+// HandshakeContext. Read and Write return the handshake error until it has
+// succeeded.
 type Conn struct {
+	// Conn is the connection underneath TLS. It is never replaced, so the
+	// methods that do not need the handshake (the addresses and deadlines)
+	// may be called while it runs.
 	net.Conn
 
 	Peer *PeerMetadata
@@ -16,6 +23,9 @@ type Conn struct {
 	handshake     sync.Once
 	handshakeFunc func(ctx context.Context, c net.Conn) (*tls.Conn, *PeerMetadata, error)
 	handshakeErr  error
+
+	// tlsConn is set once the handshake has succeeded.
+	tlsConn atomic.Pointer[tls.Conn]
 }
 
 func (c *Conn) HandshakeContext(ctx context.Context) error {
@@ -24,7 +34,6 @@ func (c *Conn) HandshakeContext(ctx context.Context) error {
 		// failure until it returns a TLS conn.
 		c.handshakeErr = errHandshakeIncomplete
 
-		// Swap out our "Conn" for a TLS conn
 		conn, peer, err := c.handshakeFunc(ctx, c.Conn)
 		if err != nil {
 			c.handshakeErr = err
@@ -32,7 +41,8 @@ func (c *Conn) HandshakeContext(ctx context.Context) error {
 			return
 		}
 
-		c.Conn, c.Peer, c.handshakeErr = conn, peer, nil
+		c.Peer, c.handshakeErr = peer, nil
+		c.tlsConn.Store(conn)
 	})
 
 	return c.handshakeErr
@@ -45,7 +55,7 @@ func (c *Conn) Read(b []byte) (int, error) {
 		return 0, err
 	}
 
-	return c.Conn.Read(b)
+	return c.tlsConn.Load().Read(b)
 }
 
 func (c *Conn) Write(b []byte) (int, error) {
@@ -53,5 +63,15 @@ func (c *Conn) Write(b []byte) (int, error) {
 		return 0, err
 	}
 
-	return c.Conn.Write(b)
+	return c.tlsConn.Load().Write(b)
+}
+
+// Close closes the TLS connection if the handshake has succeeded, and the
+// connection underneath otherwise, which also ends a handshake in progress.
+func (c *Conn) Close() error {
+	if t := c.tlsConn.Load(); t != nil {
+		return t.Close()
+	}
+
+	return c.Conn.Close()
 }
