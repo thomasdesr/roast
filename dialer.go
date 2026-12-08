@@ -24,6 +24,9 @@ type Dialer struct {
 	// Total time to allow clients to complete a handshake before abandoning the
 	// connection.
 	handshakeTimeout time.Duration
+
+	// nextProtos are the ALPN protocols the TLS handshake offers.
+	nextProtos []string
 }
 
 func NewDialer(allowedServerRoles []arn.ARN, opts ...Option[Dialer]) (*Dialer, error) {
@@ -117,6 +120,7 @@ func (d *Dialer) UpgradeClientConn(ctx context.Context, c net.Conn) (*tls.Conn, 
 		return nil, nil, errorutil.Wrap(err, "failed to complete a roast handshake")
 	}
 
+	tlsConf.NextProtos = d.nextProtos
 	tlsConn := tls.Client(c, tlsConf)
 
 	if err := tlsConn.HandshakeContext(ctx); err != nil {

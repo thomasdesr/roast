@@ -26,6 +26,9 @@ type Listener struct {
 	// Total time to allow clients to complete a handshake before abandoning the
 	// connection.
 	handshakeTimeout time.Duration
+
+	// nextProtos are the ALPN protocols the TLS handshake offers.
+	nextProtos []string
 }
 
 func NewListener(l net.Listener, allowedClientRoles []arn.ARN, opts ...Option[Listener]) (*Listener, error) {
@@ -114,6 +117,7 @@ func (l *Listener) UpgradeServerConn(ctx context.Context, c net.Conn) (*tls.Conn
 		return nil, nil, errorutil.Wrap(err, "failed to complete a roast handshake")
 	}
 
+	tlsConf.NextProtos = l.nextProtos
 	tlsConn := tls.Server(c, tlsConf)
 
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
