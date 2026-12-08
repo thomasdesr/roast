@@ -13,9 +13,10 @@ import (
 // HandshakeContext. Read and Write return the handshake error until it has
 // succeeded.
 type Conn struct {
-	// Conn is the connection underneath TLS. It is never replaced, so the
-	// methods that do not need the handshake (the addresses and deadlines)
-	// may be called while it runs.
+	// Conn is the connection underneath TLS for the Conn's whole life, never
+	// the *tls.Conn. Reading or writing it directly bypasses TLS: use the
+	// Conn's own Read and Write. The methods that do not need the handshake
+	// (the addresses and deadlines) may be called while it runs.
 	net.Conn
 
 	Peer *PeerMetadata
