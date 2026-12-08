@@ -46,10 +46,10 @@ func TestAcceptedConnKeepsDeadlineSetDuringHandshake(t *testing.T) {
 	}
 }
 
-// TestAcceptedConnSetsReadAndWriteDeadlinesSeparately checks that the read and
-// write deadline setters and the address methods of an accepted conn reach the
+// TestAcceptedConnPassesThroughToConnUnderneath checks that the read and write
+// deadline setters and the address methods of an accepted conn reach the
 // matching methods of the conn underneath.
-func TestAcceptedConnSetsReadAndWriteDeadlinesSeparately(t *testing.T) {
+func TestAcceptedConnPassesThroughToConnUnderneath(t *testing.T) {
 	listener, dialCtx := testutils.ListenerDialer(t)
 	deadlines := &deadlineListener{Listener: listener}
 	l, _ := validListenerAndDialer(t, deadlines, dialCtx)
@@ -60,6 +60,10 @@ func TestAcceptedConnSetsReadAndWriteDeadlinesSeparately(t *testing.T) {
 	wantRead, wantWrite := time.Now().Add(time.Hour), time.Now().Add(2*time.Hour)
 	if err := accepted.SetReadDeadline(wantRead); err != nil {
 		t.Fatal(err)
+	}
+
+	if read, write := deadlines.last.deadlines(); !read.Equal(wantRead) || !write.IsZero() {
+		t.Errorf("deadlines after SetReadDeadline = read %v, write %v; want read %v, no write deadline", read, write, wantRead)
 	}
 
 	if err := accepted.SetWriteDeadline(wantWrite); err != nil {
