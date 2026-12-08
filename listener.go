@@ -72,7 +72,7 @@ func (l *Listener) Accept() (net.Conn, error) {
 	}
 
 	c := &Conn{
-		Conn:          conn,
+		raw:           conn,
 		handshakeFunc: l.UpgradeServerConn,
 	}
 

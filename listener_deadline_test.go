@@ -46,6 +46,40 @@ func TestAcceptedConnKeepsDeadlineSetDuringHandshake(t *testing.T) {
 	}
 }
 
+// TestAcceptedConnPassesThroughToConnUnderneath checks that the read and write
+// deadline setters and the address methods of an accepted conn reach the
+// matching methods of the conn underneath.
+func TestAcceptedConnPassesThroughToConnUnderneath(t *testing.T) {
+	listener, dialCtx := testutils.ListenerDialer(t)
+	deadlines := &deadlineListener{Listener: listener}
+	l, _ := validListenerAndDialer(t, deadlines, dialCtx)
+
+	accepted, peer := acceptFromRawDial(t, l)
+	defer peer.Close()
+
+	wantRead, wantWrite := time.Now().Add(time.Hour), time.Now().Add(2*time.Hour)
+	if err := accepted.SetReadDeadline(wantRead); err != nil {
+		t.Fatal(err)
+	}
+
+	if read, write := deadlines.last.deadlines(); !read.Equal(wantRead) || !write.IsZero() {
+		t.Errorf("deadlines after SetReadDeadline = read %v, write %v; want read %v, no write deadline", read, write, wantRead)
+	}
+
+	if err := accepted.SetWriteDeadline(wantWrite); err != nil {
+		t.Fatal(err)
+	}
+
+	if read, write := deadlines.last.deadlines(); !read.Equal(wantRead) || !write.Equal(wantWrite) {
+		t.Errorf("deadlines = read %v, write %v; want read %v, write %v", read, write, wantRead, wantWrite)
+	}
+
+	local, remote := accepted.LocalAddr().String(), accepted.RemoteAddr().String()
+	if local != peer.RemoteAddr().String() || remote != peer.LocalAddr().String() {
+		t.Errorf("addresses = local %s, remote %s; want local %s, remote %s", local, remote, peer.RemoteAddr(), peer.LocalAddr())
+	}
+}
+
 // TestAcceptedConnDeadlineInterruptsHandshake checks that a deadline set on
 // an accepted conn stops a handshake waiting on a peer that never sends its
 // hello, well before the handshake timeout.
