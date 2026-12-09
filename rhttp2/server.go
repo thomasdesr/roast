@@ -46,10 +46,8 @@ func (s *Server) Serve(l net.Listener) error {
 	}
 
 	if s.Server == nil {
-		s.Server = &http.Server{}
-	}
-
-	if s.Server.ReadHeaderTimeout == 0 && s.Server.ReadTimeout == 0 {
+		s.Server = &http.Server{ReadHeaderTimeout: prefaceTimeout}
+	} else if s.Server.ReadHeaderTimeout == 0 && s.Server.ReadTimeout == 0 {
 		s.Server.ReadHeaderTimeout = prefaceTimeout
 	}
 
