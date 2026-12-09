@@ -335,6 +335,30 @@ func testPeerConfig(t *testing.T, cert tls.Certificate, roastCAPEM []byte) *tls.
 	}
 }
 
+// A peer that offers no ALPN protocol, such as a roast without nextProtos,
+// still completes a handshake with roast, in either direction. The peer is
+// roast's own config with only NextProtos removed.
+func TestPeerOfferingNoProtocolConnects(t *testing.T) {
+	t.Parallel()
+
+	for _, peer := range []string{"client", "server"} {
+		t.Run("peer is the "+peer, func(t *testing.T) {
+			t.Parallel()
+
+			serverConf, clientConf := roastConfigPair(t)
+			if peer == "client" {
+				clientConf.NextProtos = nil
+			} else {
+				serverConf.NextProtos = nil
+			}
+
+			if res := handshake(t, serverConf, clientConf); res.server != nil || res.client != nil {
+				t.Errorf("handshake failed: server %v, client %v", res.server, res.client)
+			}
+		})
+	}
+}
+
 // roastConfigPair returns the TLS configs the two ends of a roast handshake
 // build once they have exchanged CAs.
 func roastConfigPair(t *testing.T) (*tls.Config, *tls.Config) {
