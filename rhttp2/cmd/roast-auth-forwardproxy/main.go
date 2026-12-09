@@ -82,8 +82,8 @@ func main() {
 	proxy := goproxy.NewProxyHttpServer()
 	proxy.Verbose = true
 
-	// Regardless of what the URL passed to us said, going forward it'll be over
-	// HTTPS (which is what roast is doing and also what `http2.Transport` requires`)
+	// Regardless of what the URL passed to us said, send it as https, since the
+	// next hop runs over roast's TLS
 	proxy.OnRequest().DoFunc(func(req *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *http.Response) {
 		req.URL.Scheme = "https"
 		return req, nil
@@ -101,7 +101,7 @@ func main() {
 	// For HTTP PROXY CONNECT requests, ensure we use the Roast dialer for that
 	// connection
 	proxy.ConnectDialWithReq = func(req *http.Request, network, addr string) (net.Conn, error) {
-		return tr.DialTLSContext(req.Context(), network, addr, nil)
+		return tr.DialTLSContext(req.Context(), network, addr)
 	}
 
 	// Remove existing socket if it exists
