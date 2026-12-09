@@ -14,7 +14,7 @@ import (
 // Transport returns an HTTP/2 transport that dials every request through a
 // roast.Dialer built with allowedRoles and opts, for http:// and https:// URLs
 // alike. It speaks HTTP/2 to a roast conn as it would to a plaintext one, with
-// prior knowledge: roast's TLS runs underneath and negotiates no protocol.
+// prior knowledge, whatever ALPN protocol roast's TLS negotiated underneath.
 func Transport(allowedRoles []arn.ARN, opts ...roast.Option[roast.Dialer]) (*http.Transport, error) {
 	d, err := roast.NewDialer(allowedRoles, opts...)
 	if err != nil {

@@ -31,7 +31,7 @@ type Server struct {
 // s.Server's Shutdown and Close stop it.
 //
 // net/http speaks HTTP/2 to a roast conn as it would to a plaintext one, with
-// prior knowledge: roast's TLS runs underneath and negotiates no protocol.
+// prior knowledge, whatever ALPN protocol roast's TLS negotiated underneath.
 //
 // Each conn has from its accept until the client's HTTP/2 preface, roast
 // handshake included, s.Server's ReadHeaderTimeout, or its ReadTimeout when
