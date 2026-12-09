@@ -20,6 +20,11 @@ import (
 // of downgrading.
 var keyExchangeGroups = []tls.CurveID{tls.X25519MLKEM768}
 
+// nextProtos is the ALPN protocol both ends offer: roast's callers speak
+// HTTP/2 over it, and rhttp2 comes to rely on h2 being negotiated. A peer that
+// offers no protocol still connects, with none negotiated.
+var nextProtos = []string{"h2"}
+
 type caBundle struct {
 	priv *mldsa.PrivateKey
 	cert *x509.Certificate
@@ -113,6 +118,7 @@ func makeServerConfig(localCA caBundle, ch clientHello) (*tls.Config, error) {
 
 		MinVersion:       tls.VersionTLS13,
 		CurvePreferences: keyExchangeGroups,
+		NextProtos:       nextProtos,
 	}
 
 	return serverConfig, nil
@@ -184,6 +190,7 @@ func makeClientConfig(localCA caBundle, hostname string, sh serverHello) (*tls.C
 
 		MinVersion:       tls.VersionTLS13,
 		CurvePreferences: keyExchangeGroups,
+		NextProtos:       nextProtos,
 	}
 
 	return clientConfig, nil

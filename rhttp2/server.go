@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -31,10 +30,8 @@ type Server struct {
 // Serve accepts roast conns on l and serves HTTP/2 on them with s.Server, so
 // s.Server's Shutdown and Close stop it.
 //
-// Roast's TLS offers ALPN h2, after ListenerOptions so that it wins. net/http
-// still speaks HTTP/2 to a roast conn as it would to a plaintext one, with
-// prior knowledge, whatever ALPN negotiated: a peer that offers nothing is
-// served the same.
+// net/http speaks HTTP/2 to a roast conn as it would to a plaintext one, with
+// prior knowledge, whatever ALPN protocol roast's TLS negotiated underneath.
 //
 // Each conn has from its accept until the client's HTTP/2 preface, roast
 // handshake included, s.Server's ReadHeaderTimeout, or its ReadTimeout when
@@ -43,9 +40,7 @@ type Server struct {
 // Serve changes s.Server as its field's doc says, so it must not run on two
 // listeners of the same Server at once.
 func (s *Server) Serve(l net.Listener) error {
-	opts := slices.Concat(s.ListenerOptions, []roast.Option[roast.Listener]{roast.WithNextProtos[roast.Listener]("h2")})
-
-	rl, err := roast.NewListener(l, s.AllowedRoles, opts...)
+	rl, err := roast.NewListener(l, s.AllowedRoles, s.ListenerOptions...)
 	if err != nil {
 		return err
 	}
