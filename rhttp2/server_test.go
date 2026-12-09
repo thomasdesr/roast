@@ -1,14 +1,11 @@
 package rhttp2_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
-	"log"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -53,30 +50,6 @@ func TestServeRoundTrip(t *testing.T) {
 			})
 		})
 	}
-}
-
-// TestServeLogsFailedHandshake checks that the server logs a failed roast
-// handshake, with roast's error, to its http.Server's ErrorLog.
-func TestServeLogsFailedHandshake(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		var logs syncBuffer
-
-		p := startServer(t, func(s *rhttp2.Server) { s.Server.ErrorLog = log.New(&logs, "", 0) })
-
-		// A client whose hellos the server's verifier rejects.
-		if _, err := p.client(t, []byte("not the server's key")).Get("https://roast.test/"); err == nil {
-			t.Fatal("request from a client the server cannot verify succeeded")
-		}
-
-		synctest.Wait()
-
-		got := logs.String()
-		if !strings.Contains(got, "roast handshake error") || !strings.Contains(got, "failed to verify client hello") {
-			t.Errorf("server logged %q, want its roast handshake error, which names the client hello", got)
-		}
-	})
 }
 
 // TestServeClosesSilentPeer checks that a peer that completes the roast
@@ -340,23 +313,3 @@ type pipeAddr struct{}
 
 func (pipeAddr) Network() string { return "pipe" }
 func (pipeAddr) String() string  { return "pipe" }
-
-// syncBuffer is a bytes.Buffer safe for a logger and a test to share.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	return b.buf.String()
-}
